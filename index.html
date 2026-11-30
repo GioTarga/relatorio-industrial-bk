@@ -1498,6 +1498,9 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 #page-pcp-estoque .fal-op small{display:block;font-size:9px;font-weight:600;opacity:.8}
 #page-pcp-estoque .fal-op.sim{background:var(--good-bg);color:var(--good)}
 #page-pcp-estoque .fal-op.nao{background:var(--bad-bg);color:var(--red)}
+#page-pcp-estoque .fal-fila{display:block;margin-top:3px;padding:2px 9px;border-radius:999px;font-size:10px;font-weight:700;background:var(--warn-bg);color:var(--warn)}
+#page-pcp-estoque .fal-fila-b{display:block;margin:3px auto 0;padding:0;border:0;background:none;font:inherit;font-size:9.5px;color:var(--ink-soft);text-decoration:underline;cursor:pointer}
+#page-pcp-estoque .fal-fila-b:hover{color:var(--red)}
 #page-pcp-estoque .fal-top-h{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--red-dark);margin:2px 0 6px}
 #page-pcp-estoque .fal-top-h span{font-weight:600;color:var(--ink-soft);text-transform:none;letter-spacing:0;margin-left:6px}
 #page-pcp-estoque .fal-tops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
@@ -6730,7 +6733,7 @@ const BK_MODULOS = [
   { id:'rascunho',                rotulo:'Máquinas',                  tabelas:['maquinas','produtos_producao'] },
   { id:'manutencao',              rotulo:'Manutenções',               tabelas:['chamados_manutencao','manutencoes','maquinas'] },
   { id:'estoque',                 rotulo:'Almoxarifado',              tabelas:['estoque_contagens','estoque_entradas','estoque_minimos','estoque_requisicoes','estoque_catalogo_insumos'] },
-  { id:'pcp-estoque',             rotulo:'PCP & Estoque',             tabelas:['pcp_cache','estoque_historico','ordens_producao','ordens_producao_itens','vendas_semanais','venda_semanal_historico','venda_periodo_base','produtos_producao','familias','produtos','programacao_producao'] },
+  { id:'pcp-estoque',             rotulo:'PCP & Estoque',             tabelas:['pcp_cache','estoque_historico','ordens_producao','ordens_producao_itens','vendas_semanais','venda_semanal_historico','venda_periodo_base','produtos_producao','familias','produtos','programacao_producao','fila_embalagem'] },
   { id:'melhoria',                rotulo:'Melhoria Contínua',         tabelas:['melhoria_continua','pp_etapas_referencia'] },
   { id:'lancamento',              rotulo:'Lançamento',                tabelas:['producao_diaria','perdas_producao','produtos_producao','setores','maquinas','produtividade_corridas','produtividade_paradas','produtividade_tempos_massa','tempo_processo_bateladas','tempo_processo_etapas','pp_etapas_referencia','ocupacao','familias','estoque_requisicoes'] },
   { id:'expedicao',               rotulo:'Expedição',                 tabelas:['ocupacao','familias','produtos'] },
@@ -20332,7 +20335,7 @@ document.addEventListener('click',e=>{
 // Usa as duas últimas posições de estoque_historico (última importação de cada dia).
 // Demanda = reserva. Falta = demanda − estoque; entra na lista quem tem saldo (estoque − reserva) negativo.
 // Produto sem setor no catálogo cai em REVENDA (getSetor).
-const FALTA={carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[]};
+const FALTA={fila:{},carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[]};
 const FALTA_COLS='tipo,codigo,descricao,familia,estoque,reserva,saldo,un,veio_import,updated_at';
 // Situação contra o dia anterior (mesma regra para todos os cards)
 const FALTA_SIT={corte:'Entrou em Corte',reservado:'Reservado sem Estoque',disp:'Disponível',semmov:'Sem Movimentação'};
@@ -20455,6 +20458,34 @@ function FALTA_prod(i){
   if(!i.op)return{tag:'nao',l1:'0 '+un,l2:''};
   return{tag:'sim',l1:FALTA_opQtd(i).txt,l2:''};
 }
+// ─── Fila de embalagem: produto que não está na OP mas sai disponível depois da embalagem ───
+// Marcação manual e compartilhada (tabela fila_embalagem); fica até alguém desmarcar.
+async function FALTA_carregarFila(){
+  try{
+    const r=await fetch(SUPABASE_URL+'/rest/v1/fila_embalagem?select=tipo,codigo,marcado_por,marcado_em&limit=2000',{headers:histHeaders()});
+    if(!r.ok)throw new Error(r.status);
+    FALTA.fila={};(await r.json()).forEach(x=>{FALTA.fila[x.tipo+'|'+x.codigo]=x;});
+  }catch(e){FALTA.fila=FALTA.fila||{};}   // sem a tabela o restante da tela segue normal
+}
+function FALTA_filaPode(){return BK_podeGravar('insert','fila_embalagem');}
+async function FALTA_filaTog(ev,tipo,cod){
+  ev.stopPropagation();
+  if(!FALTA_filaPode()){BK_avisoSemPermissao();return;}
+  const k=tipo+'|'+cod,client=getSupabaseClient(),marcado=!!FALTA.fila[k];
+  try{
+    if(marcado){
+      const r=await client.from('fila_embalagem').delete().eq('tipo',tipo).eq('codigo',cod);
+      if(r.error)throw r.error;
+      delete FALTA.fila[k];
+    }else{
+      const it=FALTA.r1.find(x=>x.tipo===tipo&&String(x.codigo)===String(cod)),reg={tipo,codigo:cod,descricao:it?it.descricao:null,marcado_por:BK_AUTH.user?BK_AUTH.user.email:null};
+      const r=await client.from('fila_embalagem').upsert(reg).select().single();
+      if(r.error)throw r.error;
+      FALTA.fila[k]=r.data||{...reg,marcado_em:new Date().toISOString()};
+    }
+    FALTA_render();
+  }catch(e){alert('Não foi possível salvar a marcação: '+(e.message||e));}
+}
 async function FALTA_carregar(){  if(FALTA.carregando)return;
   FALTA.carregando=true;FALTA.erro='';
   try{
@@ -20468,6 +20499,7 @@ async function FALTA_carregar(){  if(FALTA.carregando)return;
       Object.assign(FALTA,{d1,d0,r1,r0,t1:FALTA_hora(r1),t0:FALTA_hora(r0)});
     }
     await FALTA_carregarMapa();
+    await FALTA_carregarFila();
     FALTA.carregado=true;
   }catch(e){FALTA.erro=e.message||'Sem conexão com o Supabase';}
   FALTA.carregando=false;
@@ -20529,9 +20561,19 @@ function FALTA_barra(i){
   return `<span class="fal-cob"><span class="fal-bar2"><i class="${cl}" style="width:${w}%"></i></span><b>${i.pct}%</b></span>`;
 }
 function FALTA_opHtml(i){
-  const p=FALTA_prod(i);
-  if(!p.tag)return '<span class="fal-nd">—</span>';
-  return `<span class="fal-op ${p.tag}"${p.tag==='sim'?` title="OP de ${FALTA_dm(opData.data||'')}"`:''}>${p.l1}${p.l2?`<small>${opEsc(p.l2)}</small>`:''}</span>`;
+  const p=FALTA_prod(i),f=FALTA.fila[i.tipo+'|'+i.codigo];
+  let h;
+  if(!p.tag)h='<span class="fal-nd">—</span>';
+  else h=`<span class="fal-op ${p.tag}"${p.tag==='sim'?` title="OP de ${FALTA_dm(opData.data||'')}"`:''}>${p.l1}${p.l2?`<small>${opEsc(p.l2)}</small>`:''}</span>`;
+  if(f){
+    const q=f.marcado_em?new Date(f.marcado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'}):'';
+    h+=`<span class="fal-fila" title="Marcado${q?' em '+q:''}${f.marcado_por?' por '+opEsc(f.marcado_por):''}. Disponível depois da embalagem.">Fila de embalagem</span>`;
+  }
+  if(!i.op||f){
+    const a=`FALTA_filaTog(event,'${opEsc(i.tipo)}','${opEsc(i.codigo)}')`;
+    h+=`<button type="button" class="fal-fila-b" onclick="${a}">${f?'Desmarcar fila':'Marcar fila de embalagem'}</button>`;
+  }
+  return h;
 }
 function FALTA_tog(tr){
   const x=tr.nextElementSibling;if(!x)return;
@@ -20640,7 +20682,7 @@ function FALTA_exportarPDF(){
   y+=2;
   const n=v=>v==null?'-':histFmt(v);
   // No PDF não mostra a quantidade: só se o produto está na OP de hoje
-  const opStatusTxt=i=>!opData?'-':(i.op?'Produzindo hoje':'Sem Produção');
+  const opStatusTxt=i=>!opData?'-':(i.op?'Produzindo hoje':FALTA.fila[i.tipo+'|'+i.codigo]?'Fila de embalagem':'Sem Produção');
   const base={
     margin:{left:mx,right:mx},theme:'grid',
     styles:{font:'helvetica',fontSize:8,cellPadding:1.7,lineColor:[200,200,200],lineWidth:0.2,textColor:[30,30,30]},
@@ -20652,7 +20694,7 @@ function FALTA_exportarPDF(){
   const parse=its=>d=>{
     if(d.section!=='body')return;const it=its[d.row.index];if(!it)return;
     if(d.column.index===5)d.cell.styles.textColor=it.s1<0?[192,0,0]:it.s1>0?[47,125,82]:[30,30,30];
-    if(d.column.index===6&&opData){d.cell.styles.fillColor=it.op?[198,224,180]:[248,203,173];d.cell.styles.textColor=it.op?[47,125,82]:[192,0,0];d.cell.styles.fontStyle='bold';}
+    if(d.column.index===6&&opData){const fe=!it.op&&FALTA.fila[it.tipo+'|'+it.codigo];d.cell.styles.fillColor=it.op?[198,224,180]:fe?[255,230,153]:[248,203,173];d.cell.styles.textColor=it.op?[47,125,82]:fe?[133,100,4]:[192,0,0];d.cell.styles.fontStyle='bold';}
   };
   if(ehFalta){
     const tp=FALTA_top(lista);
