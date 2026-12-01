@@ -29141,6 +29141,10 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #pcpProgView .pg-cod.pend{color:var(--warn)}
 #pcpProgView .pg-x{border:none;background:none;color:var(--ink-soft);font-size:15px;cursor:pointer;padding:2px 6px}
 #pcpProgView .pg-x:hover{color:var(--red)}
+#pcpProgView .pg-lin-h td{background:var(--cream);border-top:1px solid var(--line);padding:6px 14px;font-size:11px;font-weight:800;color:var(--red-dark);letter-spacing:.8px;text-transform:uppercase}
+#pcpProgView .pg-lin-h td span{font-weight:600;color:var(--ink-soft);letter-spacing:.2px;text-transform:none;margin-left:8px}
+#pcpProgView .pg-lin-h td button{float:right;border:1px dashed var(--line);background:#fff;color:var(--red-dark);font:700 11px inherit;font-family:inherit;padding:2px 10px;border-radius:10px;cursor:pointer;text-transform:none;letter-spacing:0}
+#pcpProgView .pg-lin-v td{padding:8px 14px;font-size:11px;color:var(--ink-soft);font-style:italic}
 #pcpProgView .pg-add{display:block;width:100%;padding:8px 14px;font-size:11px;font-weight:700;color:var(--red-dark);background:var(--cream);border:none;border-top:1px dashed var(--line);cursor:pointer;text-align:left;font-family:inherit}
 #pcpProgView .pg-est{font-size:11px;font-weight:700;color:var(--ink);white-space:nowrap}
 #pcpProgView .pg-est.vazio{color:var(--ink-soft);font-weight:500}
@@ -29208,6 +29212,18 @@ document.addEventListener('DOMContentLoaded', ()=>{
 const PG_SETORES = ['PADARIA NOTURNO','GIRO DIA','MÁQUINAS','PADARIA','CROISSANT','PÃO BATATA','SALGADO','FRITADOR','CONFEITARIA'];
 const PG_UNIDADES = ['Massa','Carrinhos','Unid','Caixas','Kg','Blocos'];
 const PG_RECHEIO = ['SALGADO','FRITADOR'];
+// Salgado: as 9 linhas de produção aparecem sempre na programação, mesmo sem produto lançado. A linha é identificada pela máquina escolhida.
+const PG_LINHAS_SAL = [
+  { nome: 'Bauru', maq: 'Usifood 7' },
+  { nome: 'Doguinho', maq: 'Panitec 1' },
+  { nome: 'Hamburgão', maq: 'Panitec 5' },
+  { nome: 'Nata', maq: 'Panitec 3' },
+  { nome: 'Mini Nata', maq: 'Panitec 4' },
+  { nome: 'Bolha', maq: 'USIfood 6' },
+  { nome: 'Pastel Fritar', maq: 'Panitec 2' },
+  { nome: 'Empada', maq: 'Manual - Empada', manual: true },
+  { nome: 'Belém', maq: 'Manual - Belém', manual: true }
+];
 const PG_VERMELHO = [161,1,1];
 const PG_CINZA = [242,242,242];
 const PG_LINHA = [154,154,154];
@@ -29609,8 +29625,10 @@ function PG_maqCampo(i){
   const r = PG_rows[i], lista = PG_maqLista(r.setor);
   if(!lista.length) return '<input value="' + PG_esc(r.maquina) + '" oninput="PG_set(' + i + ',\'maquina\',this.value)" placeholder="Máquina / turno">';
   const k = PG_maqKey(r.maquina);
-  const hit = lista.find(m => PG_maqKey(m.identificacao) === k);
-  let o = '<option value="">— Selecione —</option>' + lista.map(m => '<option' + (hit === m ? ' selected' : '') + ' value="' + PG_esc(m.identificacao) + '">' + PG_esc(m.identificacao) + '</option>').join('');
+  const extra = String(r.setor).toUpperCase() === 'SALGADO' ? PG_LINHAS_SAL.filter(l => l.manual).map(l => ({ identificacao: l.maq })) : [];
+  const lista2 = lista.concat(extra);
+  const hit = lista2.find(m => PG_maqKey(m.identificacao) === k);
+  let o = '<option value="">— Selecione —</option>' + lista2.map(m => '<option' + (hit === m ? ' selected' : '') + ' value="' + PG_esc(m.identificacao) + '">' + PG_esc(m.identificacao) + '</option>').join('');
   if(r.maquina && !hit) o += '<option selected value="' + PG_esc(r.maquina) + '">' + PG_esc(r.maquina) + '</option>';
   return '<select onchange="PG_set(' + i + ',\'maquina\',this.value)">' + o + '</select>';
 }
@@ -29712,7 +29730,7 @@ function PG_render(){
   box.innerHTML = PG_SETORES.map((setor, si) => {
     const idxs = PG_rows.map((r, i) => r.setor === setor ? i : -1).filter(i => i >= 0);
     const rec = PG_RECHEIO.includes(setor);
-    const linhas = idxs.map(i => {
+    const linhaTr = i => {
       const r = PG_rows[i];
       const lojas = PG_lojasInfo(r).map(x => (x.rot ? '<div class="pg-est vazio">' + PG_esc(x.rot) + '</div>' : '') + '<input type="number" min="0" step="any" value="' + (PG_qLoja(r, x.k) || '') + '" title="Quantidade a embalar para a loja (' + PG_esc(x.un) + ')" oninput="PG_setLoja(' + i + ',this.value,' + x.k + ')" placeholder="' + PG_esc(x.un) + '">').join('');
       const ph = PG_projHtml(r);
@@ -29725,10 +29743,24 @@ function PG_render(){
         '<td class="pg-maq">' + PG_maqCampo(i) + '<div id="pgMaq' + i + '">' + PG_maqInfoHtml(r) + '</div></td>' +
         '<td class="pg-dobs" id="pgDobs' + i + '">' + PG_dobsHtml(i) + '</td>' +
         '<td class="pg-xc"><button class="pg-x" title="Remover" onclick="PG_remover(' + i + ')">✕</button></td></tr>';
-    }).join('');
+    };
+    let linhas;
+    if(setor === 'SALGADO'){
+      // Uma faixa por linha de produção (sempre visível). Os produtos entram na linha pela máquina escolhida; o que não tem linha fica no fim.
+      const usados = new Set();
+      linhas = PG_LINHAS_SAL.map(l => {
+        const k = PG_maqKey(l.maq);
+        const mine = idxs.filter(i => PG_maqKey(PG_rows[i].maquina) === k);
+        mine.forEach(i => usados.add(i));
+        return '<tr class="pg-lin-h"><td colspan="7">Linha ' + PG_esc(l.nome) + '<span>' + PG_esc(l.manual ? 'Manual' : l.maq) + '</span><button type="button" onclick="PG_add(\'SALGADO\', \'' + PG_esc(l.maq) + '\')">+ produto</button></td></tr>'
+          + (mine.length ? mine.map(linhaTr).join('') : '<tr class="pg-lin-v"><td colspan="7">Sem produto programado nesta linha</td></tr>');
+      }).join('');
+      const resto = idxs.filter(i => !usados.has(i));
+      if(resto.length) linhas += '<tr class="pg-lin-h"><td colspan="7">Sem linha definida<span>escolha a máquina para encaixar o produto numa linha</span></td></tr>' + resto.map(linhaTr).join('');
+    }else linhas = idxs.map(linhaTr).join('');
     return '<div class="pg-setor"><div class="pg-setor-h">' + PG_esc(setor) + '<span>' + idxs.length + ' itens<span class="pg-tt" id="pgTT' + si + '"></span></span></div>' +
-      (idxs.length ? '<div class="pg-tw"><table><thead><tr><th class="c-prod">Produto</th><th class="c-qtd">Quantidade</th><th class="c-proj">Projeção do estoque</th><th class="c-tempo">Tempo estimado</th><th class="c-maq">Máquina / turno</th><th class="c-dobs">Destino / Observação</th><th class="c-x"></th></tr></thead><tbody>' + linhas + '</tbody></table></div>' : '') +
-      '<button class="pg-add" onclick="PG_add(\'' + setor + '\')">+ Adicionar produto' + (rec ? '' : '') + '</button></div>';
+      (idxs.length || setor === 'SALGADO' ? '<div class="pg-tw"><table><thead><tr><th class="c-prod">Produto</th><th class="c-qtd">Quantidade</th><th class="c-proj">Projeção do estoque</th><th class="c-tempo">Tempo estimado</th><th class="c-maq">Máquina / turno</th><th class="c-dobs">Destino / Observação</th><th class="c-x"></th></tr></thead><tbody>' + linhas + '</tbody></table></div>' : '') +
+      '<button class="pg-add" onclick="PG_add(\'' + setor + '\')">+ Adicionar produto' + (setor === 'SALGADO' ? ' sem linha' : '') + '</button></div>';
   }).join('');
   PG_atualizaTempos();
 }
@@ -29798,9 +29830,9 @@ function PG_set(i, campo, valor){
   if(campo === 'maquina' || campo === 'unidade'){ const m = document.getElementById('pgMaq' + i); if(m) m.innerHTML = PG_maqInfoHtml(PG_rows[i]); if(campo === 'maquina') PG_atualizaTempos(); }
   if(campo === 'quantidade' || campo === 'unidade'){ PG_atualizaProj(i); PG_atualizaTempos(); }
 }
-function PG_add(setor){
+function PG_add(setor, maquina){
   const ordem = PG_rows.filter(r => r.setor === setor).length;
-  PG_rows.push({ data: document.getElementById('pgData').value, setor, ordem, codigo: null, produto: '', quantidade: null, qtd_rodada1: null, qtd_rodada2: null, unidade: 'Massa', maquina: '', destino: '', observacao: '', qtd_loja: null, un_loja: null, qtd_loja2: null, un_loja2: null });
+  PG_rows.push({ data: document.getElementById('pgData').value, setor, ordem, codigo: null, produto: '', quantidade: null, qtd_rodada1: null, qtd_rodada2: null, unidade: 'Massa', maquina: maquina || '', destino: '', observacao: '', qtd_loja: null, un_loja: null, qtd_loja2: null, un_loja2: null });
   PG_marcarSujo(); PG_render();
 }
 function PG_remover(i){ PG_rows.splice(i, 1); PG_marcarSujo(); PG_render(); }
