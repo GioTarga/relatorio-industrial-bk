@@ -4958,7 +4958,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </tr></thead>
       <tbody id="vndBody"></tbody>
     </table></div>
-    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal.</div>
+    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal. Entrada estimada (gráfico) = variação do estoque na semana + venda da semana; vale só para semanas com fotos de estoque (desde 03/11) e inclui qualquer entrada, como produção, transferência ou devolução.</div>
   </div>
   <div id="pcpProgView">
     <div class="pg-bar no-print">
@@ -29344,7 +29344,7 @@ function PG_aba(qual){
 // PCP — CURVAS DE VENDA
 // Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) e estoque_historico (descrição e estoque atual).
 // ─────────────────────────────────────────────
-const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, rows:[], vis:[], ord:{ col:'varPct', dir:-1 }, sel:null, chart:null };
+const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, est:{}, rows:[], vis:[], ord:{ col:'varPct', dir:-1 }, sel:null, chart:null };
 const VND_LIM_ALTA = 25;   // % acima da média do ano para considerar "em alta"
 const VND_LIM_QUEDA = -25; // % abaixo da média do ano para considerar "em queda"
 const VND_TIPO_EST = { FAB:'FABRICA', LOJA:'LOJA' };
@@ -29375,6 +29375,16 @@ async function VND_init(){
         o.est[r.tipo] = (Number(r.estoque) || 0) - (Number(r.reserva) || 0);
       });
     }
+    VND.est = {};
+    for(let ini = 0; ; ini += 1000){
+      const pg = await cli.from('estoque_historico').select('data,tipo,codigo,estoque').order('data', { ascending:true }).range(ini, ini + 999);
+      if(pg.error || !pg.data || !pg.data.length) break;
+      pg.data.forEach(r => {
+        const c = normCod(String(r.codigo || '').trim());
+        if(c) ((VND.est[r.tipo] = VND.est[r.tipo] || {})[c] = VND.est[r.tipo][c] || {})[r.data] = Number(r.estoque) || 0;
+      });
+      if(pg.data.length < 1000) break;
+    }
     VND.ready = true;
     VND_calcular();
     VND_filtrar();
@@ -29396,7 +29406,8 @@ function VND_calcular(){
     semanas.forEach(s => Object.keys(s.dados || {}).forEach(c => cods.add(c)));
     cods.delete('Material');
     cods.forEach(cod => {
-      const serie = semanas.map(s => ({ semana:s.semana, q:+(s.dados || {})[cod] || 0 }));
+      const hEst = (VND.est[VND_TIPO_EST[tipo]] || {})[normCod(cod)] || null;
+      const serie = semanas.map(s => { const q = +(s.dados || {})[cod] || 0; return { semana:s.semana, q, entrada:VND_entrada(hEst, s.semana, q) }; });
       const soma = serie.reduce((a, x) => a + x.q, 0);
       const bTot = base && base.dados ? (+base.dados[cod] || 0) : 0;
       const mediaAno = bw ? bTot / bw : 0;
@@ -29420,6 +29431,19 @@ function VND_calcular(){
   const sel = document.getElementById('vndFam'), atual = sel.value;
   sel.innerHTML = '<option value="">Todas</option>' + fams.map(f => '<option value="' + PG_esc(f) + '">' + PG_esc(f) + '</option>').join('');
   sel.value = fams.includes(atual) ? atual : '';
+}
+
+// Entrada estimada na semana = estoque no começo da semana seguinte − estoque no começo desta + venda da semana.
+// O banco só guarda fotos diárias do estoque desde 03/11, então semanas anteriores ficam sem estimativa; negativo (estoque que saiu por outro motivo) vira 0.
+function VND_entrada(hEst, semana, venda){
+  if(!hEst) return null;
+  const datas = Object.keys(hEst).sort();
+  const ms = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const prox = iso => new Date(ms(iso) + 7 * 864e5).toISOString().slice(0, 10);
+  const foto = (iso, lim) => datas.find(d => d >= iso && ms(d) - ms(iso) <= lim * 864e5);
+  const d0 = foto(semana, 3), d1 = foto(prox(semana), 3);
+  if(!d0 || !d1 || d0 === d1) return null;
+  return Math.max(0, hEst[d1] - hEst[d0] + venda);
 }
 
 function VND_filtrar(){
@@ -29489,14 +29513,17 @@ function VND_abrir(chave){
   VND.sel = chave;
   document.getElementById('vndGraf').style.display = 'block';
   document.getElementById('vndGrafT').textContent = r.descr;
-  document.getElementById('vndGrafS').textContent = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + ' · linha tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')';
+  const cEnt = r.serie.filter(x => x.entrada != null);
+  const resumo = cEnt.length ? ' · nas ' + cEnt.length + ' semanas com estoque registrado: entrou ' + VND_fmt(cEnt.reduce((a, x) => a + x.entrada, 0)) + ', vendeu ' + VND_fmt(cEnt.reduce((a, x) => a + x.q, 0)) : ' · sem fotos de estoque nessas semanas';
+  document.getElementById('vndGrafS').textContent = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + ' · tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')' + resumo;
   const labels = r.serie.map(x => 'sem. ' + VND_dd(x.semana));
   if(VND.chart) VND.chart.destroy();
   VND.chart = new Chart(document.getElementById('vndCanvas'), {
     type:'line',
     data:{ labels, datasets:[
       { label:'Venda semanal', data:r.serie.map(x => x.q), borderColor:'#7a1a14', backgroundColor:'rgba(122,26,20,.12)', fill:true, tension:.25, pointRadius:4, borderWidth:2 },
-      { label:'Média do ano', data:r.serie.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
+      { label:'Entrada estimada no estoque', data:r.serie.map(x => x.entrada), borderColor:'#2f7d52', backgroundColor:'#2f7d52', fill:false, tension:.25, pointRadius:4, borderWidth:2, spanGaps:false },
+      { label:'Média do ano (venda)', data:r.serie.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
     ] },
     options:{ responsive:true, maintainAspectRatio:false, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:true } } }
   });
