@@ -19282,16 +19282,19 @@ function vendaSemanaDoArquivo(rows,headerIdx){
     if(!/per[ií]odo/i.test(lin(i)))continue;
     const txt=lin(i)+' '+lin(i+1);
     const ds=[...txt.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})/g)].map(m=>new Date(m[3].length===2?2000+ +m[3]:+m[3],+m[2]-1,+m[1]));
-    if(ds.length>=2){const dias=(ds[1]-ds[0])/864e5;if(dias>=0&&dias<=7)return {semana:iso(seg(ds[0])),origem:'período do arquivo',ini:ds[0],fim:ds[1]};}
+    if(ds.length>=2){const dias=(ds[1]-ds[0])/864e5;if(dias>=0&&dias<=7)// A semana é a segunda-feira da semana em que o período TERMINA: relatório de domingo a sábado (ex.: 22/11 a 28/11) é a semana de 23/11, não a de 16/11.
+      return {semana:iso(seg(ds[1])),origem:'período do arquivo',ini:ds[0],fim:ds[1]};}
   }
   const h=new Date();h.setDate(h.getDate()-7);const m=seg(h),f=new Date(m);f.setDate(f.getDate()+6);
   return {semana:iso(m),origem:'semana anterior ao upload',ini:m,fim:f};
 }
 async function sbSaveVendaHist(tipo,dados,arquivo,semana){
   try{
-    await getSupabaseClient().from('venda_semanal_historico').upsert(
+    const r = await getSupabaseClient().from('venda_semanal_historico').upsert(
       {semana,tipo,dados,arquivo:arquivo||null,carregado_em:new Date().toISOString()},{onConflict:'semana,tipo'});
-  }catch(e){}
+    if(r && r.error){ console.warn('venda_semanal_historico', r.error.message); return false; }
+    return true;
+  }catch(e){ return false; }
 }
 async function sbSaveCache(tipo,dados){
   try{
@@ -21687,8 +21690,11 @@ function vendaUnicaImportar(file){
       vendaFabMap=mapF;vendaLojaMap=mapL;
       lsSaveVendas();
       const per=vendaSemanaDoArquivo(rows,hi);
-      if(nF)sbSaveVendaHist('FAB',mapF,file.name,per.semana);
-      if(nL)sbSaveVendaHist('LOJA',mapL,file.name,per.semana);
+      // O histórico semanal alimenta as Curvas de Venda: se o banco recusar, avisa em vez de mostrar sucesso sem gravar.
+      Promise.all([nF?sbSaveVendaHist('FAB',mapF,file.name,per.semana):true, nL?sbSaveVendaHist('LOJA',mapL,file.name,per.semana):true]).then(ok=>{
+        if(ok.includes(false)){statusEl.style.color='var(--red)';statusEl.textContent+=' · ⚠ NÃO gravou o histórico semanal (confira o login e envie de novo)';}
+        else statusEl.textContent+=' · gravado como semana de '+per.semana.slice(8,10)+'/'+per.semana.slice(5,7);
+      });
       const now=new Date();
       uploadHistory.unshift({tipo:'VENDA_UNICA',ts:now.toLocaleDateString('pt-BR')+' · '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),total:nF+nL,deficits:0,file:file.name,vendaOnly:false});
       renderUploadHistory();
