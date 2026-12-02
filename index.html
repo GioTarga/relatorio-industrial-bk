@@ -4617,6 +4617,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
   <div class="pg-tabs no-print">
     <button class="pg-tab active" data-aba="estoque" onclick="PG_aba('estoque')">Estoque &amp; Alertas</button>
     <button class="pg-tab" data-aba="prog" onclick="PG_aba('prog')">Programação</button>
+    <button class="pg-tab" data-aba="vendas" onclick="PG_aba('vendas')">Curvas de Venda</button>
   </div>
   <div class="stats-row no-print" id="statsRow"></div>
   <div class="pcp-container">
@@ -4925,6 +4926,40 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
   </div><!-- /tab-ordem -->
   </div><!-- /pcp-right -->
   </div><!-- /pcp-container -->
+  <div id="pcpVendasView">
+    <div class="vnd-bar no-print">
+      <label for="vndTipo">Origem</label>
+      <select id="vndTipo" onchange="VND_filtrar()"><option value="">Fábrica + Loja</option><option value="FAB">Fábrica</option><option value="LOJA">Loja</option></select>
+      <label for="vndFam">Família</label>
+      <select id="vndFam" onchange="VND_filtrar()"><option value="">Todas</option></select>
+      <label for="vndMin">Venda mínima/sem</label>
+      <input type="number" id="vndMin" value="20" min="0" step="10" style="width:80px" oninput="VND_filtrar()">
+      <label for="vndVis">Mostrar</label>
+      <select id="vndVis" onchange="VND_filtrar()"><option value="">Todos</option><option value="alta">Só em alta</option><option value="queda">Só em queda</option><option value="est">Alta com estoque baixo</option></select>
+      <input type="text" id="vndBusca" placeholder="buscar produto ou código..." oninput="VND_filtrar()" class="search-box" style="margin-left:auto">
+    </div>
+    <div id="vndAviso"></div>
+    <div class="vnd-kpis" id="vndKpis"></div>
+    <div class="vnd-graf" id="vndGraf" style="display:none">
+      <div class="vnd-graf-t" id="vndGrafT"></div>
+      <div class="vnd-graf-s" id="vndGrafS"></div>
+      <div class="vnd-graf-c"><canvas id="vndCanvas"></canvas></div>
+    </div>
+    <div class="vnd-wrap"><table>
+      <thead><tr>
+        <th class="l" onclick="VND_ordenar('descr')">Produto</th>
+        <th onclick="VND_ordenar('mediaAno')">Média do ano/sem</th>
+        <th onclick="VND_ordenar('media4')">Média recente/sem</th>
+        <th onclick="VND_ordenar('ult')">Última sem</th>
+        <th onclick="VND_ordenar('varPct')">Variação</th>
+        <th onclick="VND_ordenar('delta')">Δ un/sem</th>
+        <th>Curva</th>
+        <th onclick="VND_ordenar('disp')">Estoque disp.</th>
+      </tr></thead>
+      <tbody id="vndBody"></tbody>
+    </table></div>
+    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal.</div>
+  </div>
   <div id="pcpProgView">
     <div class="pg-bar no-print">
       <label for="pgData">Data da produção</label>
@@ -29098,6 +29133,43 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #page-pcp-estoque .pg-tabs{display:flex;gap:6px;margin-bottom:14px}
 #page-pcp-estoque .pg-tab{padding:8px 18px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);border-radius:var(--radius-md);cursor:pointer;font-family:inherit}
 #page-pcp-estoque .pg-tab.active{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
+#pcpVendasView{display:none}
+#pcpVendasView .vnd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);margin-bottom:14px}
+#pcpVendasView .vnd-bar label{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft)}
+#pcpVendasView .vnd-bar select,#pcpVendasView .vnd-bar input{padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;font-weight:700;background:var(--cream);color:var(--ink)}
+#pcpVendasView .vnd-info{font-size:11px;color:var(--ink-soft);margin-bottom:10px;line-height:1.5}
+#pcpVendasView .vnd-aviso{font-size:11px;font-weight:700;color:var(--warn);background:var(--warn-bg);border-radius:var(--radius-md);padding:8px 12px;margin-bottom:10px;line-height:1.5}
+#pcpVendasView .vnd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+#pcpVendasView .vnd-kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:10px 14px}
+#pcpVendasView .vnd-kpi b{display:block;font-size:22px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+#pcpVendasView .vnd-kpi span{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft)}
+#pcpVendasView .vnd-kpi.up b{color:var(--good)}
+#pcpVendasView .vnd-kpi.down b{color:var(--red)}
+#pcpVendasView .vnd-graf{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;margin-bottom:14px}
+#pcpVendasView .vnd-graf-t{font-size:13px;font-weight:800;color:var(--ink);margin-bottom:2px}
+#pcpVendasView .vnd-graf-s{font-size:11px;color:var(--ink-soft);margin-bottom:10px}
+#pcpVendasView .vnd-graf-c{position:relative;height:260px}
+#pcpVendasView .vnd-wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md)}
+#pcpVendasView table{width:100%;border-collapse:collapse;font-size:12px}
+#pcpVendasView th{padding:8px 10px;font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft);text-align:right;border-bottom:1.5px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+#pcpVendasView th.l,#pcpVendasView td.l{text-align:left}
+#pcpVendasView td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+#pcpVendasView td.l{white-space:normal;min-width:240px}
+#pcpVendasView tbody tr{cursor:pointer}
+#pcpVendasView tbody tr:hover{background:var(--cream)}
+#pcpVendasView tbody tr.sel{background:var(--cream);box-shadow:inset 3px 0 0 var(--red-dark)}
+#pcpVendasView .vnd-cod{font-size:10px;color:var(--ink-soft);font-weight:700}
+#pcpVendasView .vnd-up{color:var(--good);font-weight:800}
+#pcpVendasView .vnd-down{color:var(--red);font-weight:800}
+#pcpVendasView .vnd-flat{color:var(--ink-soft);font-weight:700}
+#pcpVendasView .vnd-tag{display:inline-block;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:800;margin-left:4px}
+#pcpVendasView .vnd-tag.alta{background:var(--good-bg);color:var(--good)}
+#pcpVendasView .vnd-tag.est{background:var(--bad-bg);color:var(--red)}
+#pcpVendasView .vnd-tag.novo{background:var(--warn-bg);color:var(--warn)}
+#pcpVendasView .vnd-spark{display:block;margin-left:auto}
+#pcpVendasView .vnd-spark polyline{fill:none;stroke:var(--red-dark);stroke-width:1.6}
+#pcpVendasView .vnd-spark line{stroke:var(--line);stroke-width:1;stroke-dasharray:3 2}
+#pcpVendasView .vnd-vazio{padding:28px;text-align:center;color:var(--ink-soft);font-size:12px}
 #pcpProgView{display:none}
 #pcpProgView .pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);margin-bottom:14px}
 #pcpProgView .pg-bar label{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft)}
@@ -29258,12 +29330,178 @@ function PG_qtdTxt(r){ return (r.quantidade == null || r.quantidade === '') ? ''
 
 function PG_aba(qual){
   const pg = document.getElementById('page-pcp-estoque');
-  const prog = qual === 'prog';
-  document.getElementById('statsRow').style.display = prog ? 'none' : '';
-  pg.querySelector('.pcp-container').style.display = prog ? 'none' : '';
+  const prog = qual === 'prog', vendas = qual === 'vendas';
+  document.getElementById('statsRow').style.display = (prog || vendas) ? 'none' : '';
+  pg.querySelector('.pcp-container').style.display = (prog || vendas) ? 'none' : '';
   document.getElementById('pcpProgView').style.display = prog ? 'block' : 'none';
+  document.getElementById('pcpVendasView').style.display = vendas ? 'block' : 'none';
   pg.querySelectorAll('.pg-tab').forEach(b => b.classList.toggle('active', b.dataset.aba === qual));
   if(prog && !PG_ready) PG_init();
+  if(vendas && !VND.ready) VND_init();
+}
+
+// ─────────────────────────────────────────────
+// PCP — CURVAS DE VENDA
+// Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) e estoque_historico (descrição e estoque atual).
+// ─────────────────────────────────────────────
+const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, rows:[], vis:[], ord:{ col:'varPct', dir:-1 }, sel:null, chart:null };
+const VND_LIM_ALTA = 25;   // % acima da média do ano para considerar "em alta"
+const VND_LIM_QUEDA = -25; // % abaixo da média do ano para considerar "em queda"
+const VND_TIPO_EST = { FAB:'FABRICA', LOJA:'LOJA' };
+
+function VND_fmt(v, d){ if(v == null || isNaN(v)) return '—'; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits:d||0, maximumFractionDigits:d||0 }); }
+function VND_dd(iso){ return iso ? iso.slice(8,10) + '/' + iso.slice(5,7) : '—'; }
+
+async function VND_init(){
+  if(VND.carregando) return;
+  VND.carregando = true;
+  document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Carregando vendas…</td></tr>';
+  try{
+    const cli = getSupabaseClient();
+    const h = await cli.from('venda_semanal_historico').select('semana,tipo,dados').order('semana', { ascending:true }).limit(500);
+    if(h.error) throw h.error;
+    VND.hist = h.data || [];
+    const b = await cli.from('venda_periodo_base').select('tipo,ini,fim,semanas,dados');
+    VND.base = {};
+    (b.data || []).forEach(r => { VND.base[r.tipo] = r; });
+    const u = await cli.from('estoque_historico').select('data').order('data', { ascending:false }).limit(1);
+    VND.desc = {};
+    if(u.data && u.data.length){
+      const e = await cli.from('estoque_historico').select('codigo,tipo,descricao,familia,estoque,reserva').eq('data', u.data[0].data).range(0, 4999);
+      (e.data || []).forEach(r => {
+        const c = normCod(String(r.codigo || '').trim());
+        if(!c) return;
+        const o = VND.desc[c] = VND.desc[c] || { descr:r.descricao, familia:r.familia, est:{} };
+        o.est[r.tipo] = (Number(r.estoque) || 0) - (Number(r.reserva) || 0);
+      });
+    }
+    VND.ready = true;
+    VND_calcular();
+    VND_filtrar();
+  }catch(e){
+    document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Erro ao carregar: ' + PG_esc(e.message || e) + '</td></tr>';
+  }
+  VND.carregando = false;
+}
+
+// Uma linha por (origem, produto): média do ano, semanas guardadas, variação e sinais de alerta.
+function VND_calcular(){
+  const rows = [];
+  Object.keys(VND_TIPO_EST).forEach(tipo => {
+    const base = VND.base[tipo];
+    const semanas = VND.hist.filter(h => h.tipo === tipo).sort((a, b) => a.semana < b.semana ? -1 : 1);
+    if(!semanas.length) return;
+    const bw = base ? +base.semanas : 0;
+    const cods = new Set(base && base.dados ? Object.keys(base.dados) : []);
+    semanas.forEach(s => Object.keys(s.dados || {}).forEach(c => cods.add(c)));
+    cods.delete('Material');
+    cods.forEach(cod => {
+      const serie = semanas.map(s => ({ semana:s.semana, q:+(s.dados || {})[cod] || 0 }));
+      const soma = serie.reduce((a, x) => a + x.q, 0);
+      const bTot = base && base.dados ? (+base.dados[cod] || 0) : 0;
+      const mediaAno = bw ? bTot / bw : 0;
+      if(!soma && !bTot) return;
+      const media4 = soma / serie.length;
+      const ult = serie[serie.length - 1].q;
+      const novo = bw > 0 && mediaAno === 0 && media4 > 0;
+      const varPct = mediaAno > 0 ? (media4 / mediaAno - 1) * 100 : null;
+      let altasSeg = 0;
+      for(let i = serie.length - 1; i > 0 && serie[i].q > serie[i-1].q; i--) altasSeg++;
+      const nc = normCod(cod), d = VND.desc[nc] || {};
+      const disp = d.est ? d.est[VND_TIPO_EST[tipo]] : null;
+      const emAlta = (varPct != null && varPct >= VND_LIM_ALTA) || novo;
+      const estBaixo = emAlta && disp != null && disp < media4 * (1 + GIR.marg / 100);
+      rows.push({ tipo, cod, descr:d.descr || ('Código ' + cod), familia:d.familia || '', serie, mediaAno, media4, ult, varPct, delta:media4 - mediaAno, altasSeg, novo, disp, emAlta, estBaixo,
+        queda: varPct != null && varPct <= VND_LIM_QUEDA, chave:tipo + '|' + cod });
+    });
+  });
+  VND.rows = rows;
+  const fams = [...new Set(rows.map(r => r.familia).filter(Boolean))].sort();
+  const sel = document.getElementById('vndFam'), atual = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + fams.map(f => '<option value="' + PG_esc(f) + '">' + PG_esc(f) + '</option>').join('');
+  sel.value = fams.includes(atual) ? atual : '';
+}
+
+function VND_filtrar(){
+  if(!VND.ready) return;
+  const tipo = document.getElementById('vndTipo').value, fam = document.getElementById('vndFam').value;
+  const min = +document.getElementById('vndMin').value || 0, vis = document.getElementById('vndVis').value;
+  const q = document.getElementById('vndBusca').value.trim().toLowerCase();
+  VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.familia === fam) && Math.max(r.mediaAno, r.media4) >= min
+    && (!q || r.descr.toLowerCase().includes(q) || r.cod.includes(q))
+    && (!vis || (vis === 'alta' && r.emAlta) || (vis === 'queda' && r.queda) || (vis === 'est' && r.estBaixo)));
+  VND_render();
+}
+
+function VND_ordenar(col){
+  VND.ord = { col, dir: VND.ord.col === col ? -VND.ord.dir : (col === 'descr' ? 1 : -1) };
+  VND_render();
+}
+
+function VND_spark(r){
+  const w = 70, h = 22, v = r.serie.map(x => x.q);
+  const mx = Math.max(...v, r.mediaAno), mn = Math.min(...v, r.mediaAno), span = (mx - mn) || 1;
+  const y = x => (h - 2 - (x - mn) / span * (h - 4)).toFixed(1);
+  const pts = v.map((x, i) => (v.length > 1 ? (2 + i * (w - 4) / (v.length - 1)) : w / 2).toFixed(1) + ',' + y(x)).join(' ');
+  return '<svg class="vnd-spark" width="' + w + '" height="' + h + '"><line x1="0" x2="' + w + '" y1="' + y(r.mediaAno) + '" y2="' + y(r.mediaAno) + '"/><polyline points="' + pts + '"/></svg>';
+}
+
+function VND_aviso(){
+  const sems = [...new Set(VND.hist.map(h => h.semana))].sort();
+  if(!sems.length) return '<div class="vnd-aviso">Ainda não há vendas semanais guardadas.</div>';
+  const d = new Date(); d.setDate(d.getDate() - 7 - ((d.getDay() + 6) % 7));
+  const esperada = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const ult = sems[sems.length - 1];
+  const b = VND.base.FAB || VND.base.LOJA;
+  let h = '<div class="vnd-info">' + sems.length + ' semanas guardadas (' + sems.map(VND_dd).join(', ') + ')' + (b ? ' · média do ano: ' + VND_dd(b.ini) + ' a ' + VND_dd(b.fim) + ' (' + VND_fmt(+b.semanas, 1) + ' semanas)' : '') + '. A curva cresce a cada relatório de venda semanal carregado.</div>';
+  if(ult < esperada) h += '<div class="vnd-aviso">O relatório de venda da semana de ' + VND_dd(esperada) + ' ainda não foi carregado: a última semana guardada é a de ' + VND_dd(ult) + '.</div>';
+  return h;
+}
+
+function VND_render(){
+  document.getElementById('vndAviso').innerHTML = VND_aviso();
+  const v = VND.vis, c = VND.ord.col, dir = VND.ord.dir;
+  const alta = v.filter(r => r.emAlta).length, queda = v.filter(r => r.queda).length, est = v.filter(r => r.estBaixo).length;
+  document.getElementById('vndKpis').innerHTML =
+    '<div class="vnd-kpi"><b>' + v.length + '</b><span>Produtos listados</span></div>' +
+    '<div class="vnd-kpi up"><b>' + alta + '</b><span>Em alta (≥ +' + VND_LIM_ALTA + '%)</span></div>' +
+    '<div class="vnd-kpi down"><b>' + queda + '</b><span>Em queda (≤ ' + VND_LIM_QUEDA + '%)</span></div>' +
+    '<div class="vnd-kpi down"><b>' + est + '</b><span>Em alta com estoque baixo</span></div>';
+  const ord = v.slice().sort((a, b) => {
+    const x = a[c], y = b[c];
+    if(c === 'descr') return dir * String(x).localeCompare(String(y), 'pt-BR');
+    return dir * ((x == null ? -Infinity : x) - (y == null ? -Infinity : y));
+  });
+  document.getElementById('vndBody').innerHTML = ord.length ? ord.map(r => {
+    const cls = r.varPct == null ? 'vnd-flat' : r.emAlta ? 'vnd-up' : r.queda ? 'vnd-down' : 'vnd-flat';
+    const vp = r.novo ? 'novo' : (r.varPct == null ? '—' : (r.varPct > 0 ? '+' : '') + VND_fmt(r.varPct) + '%');
+    const tags = (r.altasSeg >= 3 ? '<span class="vnd-tag alta">' + r.altasSeg + ' altas seguidas</span>' : '') + (r.estBaixo ? '<span class="vnd-tag est">estoque baixo</span>' : '') + (r.novo ? '<span class="vnd-tag novo">sem histórico</span>' : '');
+    return '<tr class="' + (VND.sel === r.chave ? 'sel' : '') + '" onclick="VND_abrir(\'' + r.chave + '\')"><td class="l">' + PG_esc(r.descr) + tags + '<br><span class="vnd-cod">' + (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · ' + PG_esc(r.cod) + (r.familia ? ' · ' + PG_esc(r.familia) : '') + '</span></td>' +
+      '<td>' + VND_fmt(r.mediaAno, 1) + '</td><td>' + VND_fmt(r.media4, 1) + '</td><td>' + VND_fmt(r.ult) + '</td>' +
+      '<td class="' + cls + '">' + vp + '</td><td class="' + cls + '">' + (r.delta > 0 ? '+' : '') + VND_fmt(r.delta, 1) + '</td><td>' + VND_spark(r) + '</td><td>' + (r.disp == null ? '—' : VND_fmt(r.disp)) + '</td></tr>';
+  }).join('') : '<tr><td colspan="8" class="vnd-vazio">Nenhum produto com esses filtros.</td></tr>';
+  if(VND.sel && !VND.vis.some(r => r.chave === VND.sel)) document.getElementById('vndGraf').style.display = 'none';
+}
+
+function VND_abrir(chave){
+  const r = VND.rows.find(x => x.chave === chave);
+  if(!r) return;
+  VND.sel = chave;
+  document.getElementById('vndGraf').style.display = 'block';
+  document.getElementById('vndGrafT').textContent = r.descr;
+  document.getElementById('vndGrafS').textContent = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + ' · linha tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')';
+  const labels = r.serie.map(x => 'sem. ' + VND_dd(x.semana));
+  if(VND.chart) VND.chart.destroy();
+  VND.chart = new Chart(document.getElementById('vndCanvas'), {
+    type:'line',
+    data:{ labels, datasets:[
+      { label:'Venda semanal', data:r.serie.map(x => x.q), borderColor:'#7a1a14', backgroundColor:'rgba(122,26,20,.12)', fill:true, tension:.25, pointRadius:4, borderWidth:2 },
+      { label:'Média do ano', data:r.serie.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
+    ] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:true } } }
+  });
+  VND_render();
+  document.getElementById('vndGraf').scrollIntoView({ behavior:'smooth', block:'nearest' });
 }
 
 async function PG_init(){
@@ -29869,12 +30107,16 @@ async function PG_copiar(){
   }catch(e){ alert('Erro ao copiar: ' + (e.message || e)); }
 }
 
+// Trava de reentrada: dois salvamentos simultâneos (duplo clique) apagavam e inseriam em paralelo e duplicavam a programação
+let PG_salvando = false;
 async function PG_salvar(){
+  if(PG_salvando) return;
   const data = document.getElementById('pgData').value;
   if(!data) return;
   const validos = PG_rows.filter(r => String(r.produto).trim());
   const semQtd = validos.filter(r => r.quantidade == null || r.quantidade === '');
   if(semQtd.length && !confirm(semQtd.length + ' produto(s) sem quantidade. Salvar mesmo assim?')) return;
+  PG_salvando = true;
   PG_status('Salvando…');
   try{
     const client = getSupabaseClient();
@@ -29895,6 +30137,8 @@ async function PG_salvar(){
     PG_render();
   }catch(e){
     PG_status('Erro ao salvar: ' + (e.message || e), 'dirty');
+  }finally{
+    PG_salvando = false;
   }
 }
 
