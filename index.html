@@ -4935,7 +4935,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <label for="vndMin">Venda mínima/sem</label>
       <input type="number" id="vndMin" value="20" min="0" step="10" style="width:80px" oninput="VND_filtrar()">
       <label for="vndVis">Mostrar</label>
-      <select id="vndVis" onchange="VND_filtrar()"><option value="">Todos</option><option value="alta">Só em alta</option><option value="queda">Só em queda</option><option value="est">Alta com estoque baixo</option></select>
+      <select id="vndVis" onchange="VND_filtrar()"><option value="">Todos</option><option value="alta">Só em alta</option><option value="queda">Só em queda</option><option value="est">Alta com estoque baixo</option><option value="vmq">Vende mais do que entra</option></select>
       <input type="text" id="vndBusca" placeholder="buscar produto ou código..." oninput="VND_filtrar()" class="search-box" style="margin-left:auto">
     </div>
     <div id="vndAviso"></div>
@@ -4955,10 +4955,12 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <th onclick="VND_ordenar('delta')">Δ un/sem</th>
         <th>Curva</th>
         <th onclick="VND_ordenar('disp')">Estoque disp.</th>
+        <th onclick="VND_ordenar('cob')">Cobertura (sem)</th>
+        <th onclick="VND_ordenar('falta')">Entrou × vendeu</th>
       </tr></thead>
       <tbody id="vndBody"></tbody>
     </table></div>
-    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal. Entrada estimada (gráfico) = variação do estoque na semana + venda da semana; vale só para semanas com fotos de estoque (desde 03/11) e inclui qualquer entrada, como produção, transferência ou devolução.</div>
+    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal. Cobertura = estoque disponível ÷ venda média semanal das semanas com estoque registrado. "Vende mais do que entra" = nessas semanas (mínimo 3, venda de 80 ou mais) a venda passou 15% da entrada estimada. Entrada estimada (gráfico) = variação do estoque na semana + venda da semana; vale só para semanas com fotos de estoque (desde 03/11) e inclui qualquer entrada, como produção, transferência ou devolução.</div>
   </div>
   <div id="pcpProgView">
     <div class="pg-bar no-print">
@@ -29354,6 +29356,9 @@ const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, est:{}, 
 const VND_LIM_ALTA = 25;   // % acima da média do ano para considerar "em alta"
 const VND_LIM_QUEDA = -25; // % abaixo da média do ano para considerar "em queda"
 const VND_TIPO_EST = { FAB:'FABRICA', LOJA:'LOJA' };
+const VND_MIN_SEM_ENTRADA = 3;     // semanas com estoque registrado para comparar entrada e venda
+const VND_MIN_VENDA_ENTRADA = 80;  // venda mínima no período para não listar produto de volume irrisório
+const VND_FATOR_ENTRADA = 1.15;    // venda precisa passar 15% da entrada para contar como "vende mais do que entra"
 
 function VND_fmt(v, d){ if(v == null || isNaN(v)) return '—'; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits:d||0, maximumFractionDigits:d||0 }); }
 function VND_dd(iso){ return iso ? iso.slice(8,10) + '/' + iso.slice(5,7) : '—'; }
@@ -29361,7 +29366,7 @@ function VND_dd(iso){ return iso ? iso.slice(8,10) + '/' + iso.slice(5,7) : '—
 async function VND_init(){
   if(VND.carregando) return;
   VND.carregando = true;
-  document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Carregando vendas…</td></tr>';
+  document.getElementById('vndBody').innerHTML = '<tr><td colspan="10" class="vnd-vazio">Carregando vendas…</td></tr>';
   try{
     const cli = getSupabaseClient();
     const h = await cli.from('venda_semanal_historico').select('semana,tipo,dados').order('semana', { ascending:true }).limit(500);
@@ -29395,7 +29400,7 @@ async function VND_init(){
     VND_calcular();
     VND_filtrar();
   }catch(e){
-    document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Erro ao carregar: ' + PG_esc(e.message || e) + '</td></tr>';
+    document.getElementById('vndBody').innerHTML = '<tr><td colspan="10" class="vnd-vazio">Erro ao carregar: ' + PG_esc(e.message || e) + '</td></tr>';
   }
   VND.carregando = false;
 }
@@ -29426,9 +29431,14 @@ function VND_calcular(){
       for(let i = serie.length - 1; i > 0 && serie[i].q > serie[i-1].q; i--) altasSeg++;
       const nc = normCod(cod), d = VND.desc[nc] || {};
       const disp = d.est ? d.est[VND_TIPO_EST[tipo]] : null;
+      // Vende mais do que entra: nas semanas com estoque registrado, a venda passou da entrada estimada (o estoque está sendo consumido).
+      const comEnt = serie.filter(x => x.entrada != null);
+      const vendaCom = comEnt.reduce((a, x) => a + x.q, 0), entradaCom = comEnt.reduce((a, x) => a + x.entrada, 0);
+      const vendeMais = comEnt.length >= VND_MIN_SEM_ENTRADA && vendaCom >= VND_MIN_VENDA_ENTRADA && vendaCom > entradaCom * VND_FATOR_ENTRADA;
+      const cob = disp != null && vendaCom > 0 ? Math.max(disp, 0) / (vendaCom / comEnt.length) : null;
       const emAlta = (varPct != null && varPct >= VND_LIM_ALTA) || novo;
       const estBaixo = emAlta && disp != null && disp < media4 * (1 + GIR.marg / 100);
-      rows.push({ tipo, cod, descr:d.descr || ('Código ' + cod), familia:d.familia || '', serie, mediaAno, media4, ult, varPct, delta:media4 - mediaAno, altasSeg, novo, disp, emAlta, estBaixo,
+      rows.push({ tipo, cod, descr:d.descr || ('Código ' + cod), familia:d.familia || '', serie, mediaAno, media4, ult, varPct, delta:media4 - mediaAno, altasSeg, novo, disp, emAlta, estBaixo, vendaCom, entradaCom, nEnt:comEnt.length, vendeMais, cob, falta:comEnt.length ? vendaCom - entradaCom : null,
         queda: varPct != null && varPct <= VND_LIM_QUEDA, chave:tipo + '|' + cod });
     });
   });
@@ -29459,7 +29469,7 @@ function VND_filtrar(){
   const q = document.getElementById('vndBusca').value.trim().toLowerCase();
   VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.familia === fam) && Math.max(r.mediaAno, r.media4) >= min
     && (!q || r.descr.toLowerCase().includes(q) || r.cod.includes(q))
-    && (!vis || (vis === 'alta' && r.emAlta) || (vis === 'queda' && r.queda) || (vis === 'est' && r.estBaixo)));
+    && (!vis || (vis === 'alta' && r.emAlta) || (vis === 'queda' && r.queda) || (vis === 'est' && r.estBaixo) || (vis === 'vmq' && r.vendeMais)));
   VND_render();
 }
 
@@ -29491,12 +29501,13 @@ function VND_aviso(){
 function VND_render(){
   document.getElementById('vndAviso').innerHTML = VND_aviso();
   const v = VND.vis, c = VND.ord.col, dir = VND.ord.dir;
-  const alta = v.filter(r => r.emAlta).length, queda = v.filter(r => r.queda).length, est = v.filter(r => r.estBaixo).length;
+  const alta = v.filter(r => r.emAlta).length, queda = v.filter(r => r.queda).length, est = v.filter(r => r.estBaixo).length, vmq = v.filter(r => r.vendeMais).length;
   document.getElementById('vndKpis').innerHTML =
     '<div class="vnd-kpi"><b>' + v.length + '</b><span>Produtos listados</span></div>' +
     '<div class="vnd-kpi up"><b>' + alta + '</b><span>Em alta (≥ +' + VND_LIM_ALTA + '%)</span></div>' +
     '<div class="vnd-kpi down"><b>' + queda + '</b><span>Em queda (≤ ' + VND_LIM_QUEDA + '%)</span></div>' +
-    '<div class="vnd-kpi down"><b>' + est + '</b><span>Em alta com estoque baixo</span></div>';
+    '<div class="vnd-kpi down"><b>' + est + '</b><span>Em alta com estoque baixo</span></div>' +
+    '<div class="vnd-kpi down"><b>' + vmq + '</b><span>Vendem mais do que entram</span></div>';
   const ord = v.slice().sort((a, b) => {
     const x = a[c], y = b[c];
     if(c === 'descr') return dir * String(x).localeCompare(String(y), 'pt-BR');
@@ -29505,11 +29516,13 @@ function VND_render(){
   document.getElementById('vndBody').innerHTML = ord.length ? ord.map(r => {
     const cls = r.varPct == null ? 'vnd-flat' : r.emAlta ? 'vnd-up' : r.queda ? 'vnd-down' : 'vnd-flat';
     const vp = r.novo ? 'novo' : (r.varPct == null ? '—' : (r.varPct > 0 ? '+' : '') + VND_fmt(r.varPct) + '%');
-    const tags = (r.altasSeg >= 3 ? '<span class="vnd-tag alta">' + r.altasSeg + ' altas seguidas</span>' : '') + (r.estBaixo ? '<span class="vnd-tag est">estoque baixo</span>' : '') + (r.novo ? '<span class="vnd-tag novo">sem histórico</span>' : '');
+    const tags = (r.altasSeg >= 3 ? '<span class="vnd-tag alta">' + r.altasSeg + ' altas seguidas</span>' : '') + (r.estBaixo ? '<span class="vnd-tag est">estoque baixo</span>' : '') + (r.novo ? '<span class="vnd-tag novo">sem histórico</span>' : '') + (r.vendeMais ? '<span class="vnd-tag est">vende mais que entra</span>' : '');
     return '<tr class="' + (VND.sel === r.chave ? 'sel' : '') + '" onclick="VND_abrir(\'' + r.chave + '\')"><td class="l">' + PG_esc(r.descr) + tags + '<br><span class="vnd-cod">' + (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · ' + PG_esc(r.cod) + (r.familia ? ' · ' + PG_esc(r.familia) : '') + '</span></td>' +
       '<td>' + VND_fmt(r.mediaAno, 1) + '</td><td>' + VND_fmt(r.media4, 1) + '</td><td>' + VND_fmt(r.ult) + '</td>' +
-      '<td class="' + cls + '">' + vp + '</td><td class="' + cls + '">' + (r.delta > 0 ? '+' : '') + VND_fmt(r.delta, 1) + '</td><td>' + VND_spark(r) + '</td><td>' + (r.disp == null ? '—' : VND_fmt(r.disp)) + '</td></tr>';
-  }).join('') : '<tr><td colspan="8" class="vnd-vazio">Nenhum produto com esses filtros.</td></tr>';
+      '<td class="' + cls + '">' + vp + '</td><td class="' + cls + '">' + (r.delta > 0 ? '+' : '') + VND_fmt(r.delta, 1) + '</td><td>' + VND_spark(r) + '</td><td>' + (r.disp == null ? '—' : VND_fmt(r.disp)) + '</td>' +
+      '<td class="' + (r.cob != null && r.cob < 1 ? 'vnd-down' : '') + '">' + (r.cob == null ? '—' : VND_fmt(r.cob, 1)) + '</td>' +
+      '<td class="' + (r.vendeMais ? 'vnd-down' : '') + '">' + (r.nEnt ? VND_fmt(r.entradaCom) + ' × ' + VND_fmt(r.vendaCom) : '—') + '</td></tr>';
+  }).join('') : '<tr><td colspan="10" class="vnd-vazio">Nenhum produto com esses filtros.</td></tr>';
   if(VND.sel && !VND.vis.some(r => r.chave === VND.sel)) document.getElementById('vndGraf').style.display = 'none';
 }
 
