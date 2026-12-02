@@ -4933,14 +4933,14 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <label for="vndFam">Família</label>
       <select id="vndFam" onchange="VND_filtrar()"><option value="">Todas</option></select>
       <label for="vndMin">Venda mínima/sem</label>
-      <input type="number" id="vndMin" value="20" min="0" step="10" style="width:80px" oninput="VND_filtrar()">
-      <label for="vndVis">Mostrar</label>
-      <select id="vndVis" onchange="VND_filtrar()"><option value="">Todos</option><option value="alta">Só em alta</option><option value="queda">Só em queda</option><option value="est">Alta com estoque baixo</option><option value="vmq">Vende mais do que entra</option></select>
-      <input type="text" id="vndBusca" placeholder="buscar produto ou código..." oninput="VND_filtrar()" class="search-box" style="margin-left:auto">
+      <input type="number" id="vndMin" value="20" min="0" step="10" class="vnd-min" oninput="VND_filtrar()">
+      <label for="vndVer">Mostrar</label>
+      <select id="vndVer" onchange="VND_filtrar()"><option value="acao">Precisam de ação</option><option value="">Todos</option><option value="risco">Risco de faltar</option><option value="aumentar">Aumentar produção</option><option value="acompanha">Produção acompanha</option><option value="reduzir">Reduzir / revisar</option><option value="estavel">Estável</option></select>
+      <input type="text" id="vndBusca" placeholder="buscar produto ou código..." oninput="VND_filtrar()" class="search-box vnd-busca">
     </div>
     <div id="vndAviso"></div>
     <div class="vnd-kpis" id="vndKpis"></div>
-    <div class="vnd-graf" id="vndGraf" style="display:none">
+    <div class="vnd-graf vnd-oculto" id="vndGraf">
       <div class="vnd-graf-t" id="vndGrafT"></div>
       <div class="vnd-graf-s" id="vndGrafS"></div>
       <div class="vnd-graf-c"><canvas id="vndCanvas"></canvas></div>
@@ -4948,19 +4948,17 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="vnd-wrap"><table>
       <thead><tr>
         <th class="l" onclick="VND_ordenar('descr')">Produto</th>
-        <th onclick="VND_ordenar('mediaAno')">Média do ano/sem</th>
-        <th onclick="VND_ordenar('media4')">Média recente/sem</th>
-        <th onclick="VND_ordenar('ult')">Última sem</th>
-        <th onclick="VND_ordenar('varPct')">Variação</th>
-        <th onclick="VND_ordenar('delta')">Δ un/sem</th>
+        <th class="l" onclick="VND_ordenar('prio')">O que fazer</th>
         <th>Curva</th>
-        <th onclick="VND_ordenar('disp')">Estoque disp.</th>
-        <th onclick="VND_ordenar('cob')">Cobertura (sem)</th>
-        <th onclick="VND_ordenar('falta')">Entrou × vendeu</th>
+        <th onclick="VND_ordenar('tend')">Tendência</th>
+        <th onclick="VND_ordenar('vendaRec')" title="Média das 2 últimas semanas">Vende/sem</th>
+        <th onclick="VND_ordenar('entradaMed')" title="Entrada estimada no estoque, média semanal">Entra/sem</th>
+        <th onclick="VND_ordenar('cob')">Estoque cobre</th>
+        <th onclick="VND_ordenar('ajuste')" title="Quanto falta entrar por semana para cobrir a venda recente">Ajuste</th>
       </tr></thead>
       <tbody id="vndBody"></tbody>
     </table></div>
-    <div class="vnd-info" style="margin-top:10px">Variação = média das semanas guardadas ÷ média semanal de 01/01 até o início das semanas guardadas. Novembro e dezembro têm sazonalidade de fim de ano: sem as vendas de 2025 não dá para separar tendência de sazonalidade. Estoque baixo = disponível (estoque − reserva) menor que 1,2× a venda recente semanal. Cobertura = estoque disponível ÷ venda média semanal das semanas com estoque registrado. "Vende mais do que entra" = nessas semanas (mínimo 3, venda de 80 ou mais) a venda passou 15% da entrada estimada. Entrada estimada (gráfico) = variação do estoque na semana + venda da semana; vale só para semanas com fotos de estoque (desde 03/11) e inclui qualquer entrada, como produção, transferência ou devolução.</div>
+    <div class="vnd-info vnd-nota">Como ler: <b>Tendência</b> = venda média das 2 últimas semanas contra a das semanas anteriores. <b>Entra/sem</b> = entrada estimada no estoque (variação do estoque + venda), só nas semanas com foto de estoque (desde 03/11); inclui qualquer entrada, não só produção. <b>Estoque cobre</b> = estoque disponível ÷ venda recente por semana (estoque negativo conta como zero). <b>Ajuste sugerido</b> = quanto falta entrar por semana para cobrir a venda recente. Risco de faltar: cobertura abaixo de 1 semana. Aumentar produção: venda subindo 15% ou mais e (cobertura abaixo de 2 semanas ou entrada abaixo de 90% da venda). Reduzir/revisar: venda caindo 20% ou mais com mais de 4 semanas de estoque. As semanas de fim de ano têm sazonalidade: confirme antes de mudar a produção de forma permanente.</div>
   </div>
   <div id="pcpProgView">
     <div class="pg-bar no-print">
@@ -29162,7 +29160,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #pcpVendasView th{padding:8px 10px;font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft);text-align:right;border-bottom:1.5px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
 #pcpVendasView th.l,#pcpVendasView td.l{text-align:left}
 #pcpVendasView td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
-#pcpVendasView td.l{white-space:normal;min-width:240px}
+#pcpVendasView td.l{white-space:normal;min-width:190px}
 #pcpVendasView tbody tr{cursor:pointer}
 #pcpVendasView tbody tr:hover{background:var(--cream)}
 #pcpVendasView tbody tr.sel{background:var(--cream);box-shadow:inset 3px 0 0 var(--red-dark)}
@@ -29177,6 +29175,21 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #pcpVendasView .vnd-spark{display:block;margin-left:auto}
 #pcpVendasView .vnd-spark polyline{fill:none;stroke:var(--red-dark);stroke-width:1.6}
 #pcpVendasView .vnd-spark line{stroke:var(--line);stroke-width:1;stroke-dasharray:3 2}
+#pcpVendasView .vnd-oculto{display:none}
+#pcpVendasView .vnd-min{width:80px}
+#pcpVendasView .vnd-busca{margin-left:auto}
+#pcpVendasView .vnd-nota{margin-top:10px}
+#pcpVendasView .vnd-kpi{cursor:pointer}
+#pcpVendasView .vnd-kpi.risco b{color:var(--red)}
+#pcpVendasView .vnd-kpi.aumentar b{color:var(--warn)}
+#pcpVendasView .vnd-kpi.ok b{color:var(--good)}
+#pcpVendasView .vnd-kpi.reduzir b{color:var(--ink-soft)}
+#pcpVendasView .vnd-ver{display:inline-block;padding:3px 9px;border-radius:10px;font-size:11px;font-weight:800;white-space:nowrap}
+#pcpVendasView .vnd-ver.risco{background:var(--bad-bg);color:var(--red)}
+#pcpVendasView .vnd-ver.aumentar{background:var(--warn-bg);color:var(--warn)}
+#pcpVendasView .vnd-ver.ok{background:var(--good-bg);color:var(--good)}
+#pcpVendasView .vnd-ver.reduzir,#pcpVendasView .vnd-ver.estavel{background:var(--cream);color:var(--ink-soft)}
+#pcpVendasView .vnd-spark circle{fill:var(--red-dark)}
 #pcpVendasView .vnd-vazio{padding:28px;text-align:center;color:var(--ink-soft);font-size:12px}
 #pcpProgView{display:none}
 #pcpProgView .pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);margin-bottom:14px}
@@ -29350,15 +29363,25 @@ function PG_aba(qual){
 
 // ─────────────────────────────────────────────
 // PCP — CURVAS DE VENDA
-// Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) e estoque_historico (descrição e estoque atual).
+// Pergunta que a aba responde por produto: a venda está subindo e a produção está acompanhando?
+// Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) e estoque_historico (descrição, estoque e entrada estimada).
 // ─────────────────────────────────────────────
-const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, est:{}, rows:[], vis:[], ord:{ col:'varPct', dir:-1 }, sel:null, chart:null };
-const VND_LIM_ALTA = 25;   // % acima da média do ano para considerar "em alta"
-const VND_LIM_QUEDA = -25; // % abaixo da média do ano para considerar "em queda"
+const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, est:{}, rows:[], vis:[], ord:{ col:'prio', dir:1 }, sel:null, chart:null };
 const VND_TIPO_EST = { FAB:'FABRICA', LOJA:'LOJA' };
-const VND_MIN_SEM_ENTRADA = 3;     // semanas com estoque registrado para comparar entrada e venda
-const VND_MIN_VENDA_ENTRADA = 80;  // venda mínima no período para não listar produto de volume irrisório
-const VND_FATOR_ENTRADA = 1.15;    // venda precisa passar 15% da entrada para contar como "vende mais do que entra"
+const VND_LIM_SOBE = 15;        // % da venda das 2 últimas semanas sobre as anteriores para considerar "subindo"
+const VND_LIM_CAI = -20;        // % para considerar "caindo"
+const VND_COB_RISCO = 1;        // semanas de cobertura abaixo das quais o produto corre risco de faltar
+const VND_COB_BAIXA = 2;        // cobertura baixa: venda subindo + estoque abaixo disso = aumentar produção
+const VND_COB_FOLGA = 4;        // cobertura acima da qual, com venda caindo, vale revisar a produção
+const VND_FATOR_ENTRADA = 0.9;  // entrada abaixo de 90% da venda recente = produção não acompanha
+const VND_MIN_SEM_ENTRADA = 2;  // semanas com estoque registrado para estimar a entrada
+const VND_VEREDITOS = {
+  risco:    { rotulo:'Risco de faltar',      cls:'risco',    prio:0 },
+  aumentar: { rotulo:'Aumentar produção',    cls:'aumentar', prio:1 },
+  acompanha:{ rotulo:'Produção acompanha',   cls:'ok',       prio:2 },
+  reduzir:  { rotulo:'Reduzir / revisar',    cls:'reduzir',  prio:3 },
+  estavel:  { rotulo:'Estável',              cls:'estavel',  prio:4 }
+};
 
 function VND_fmt(v, d){ if(v == null || isNaN(v)) return '—'; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits:d||0, maximumFractionDigits:d||0 }); }
 function VND_dd(iso){ return iso ? iso.slice(8,10) + '/' + iso.slice(5,7) : '—'; }
@@ -29366,7 +29389,7 @@ function VND_dd(iso){ return iso ? iso.slice(8,10) + '/' + iso.slice(5,7) : '—
 async function VND_init(){
   if(VND.carregando) return;
   VND.carregando = true;
-  document.getElementById('vndBody').innerHTML = '<tr><td colspan="10" class="vnd-vazio">Carregando vendas…</td></tr>';
+  document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Carregando vendas…</td></tr>';
   try{
     const cli = getSupabaseClient();
     const h = await cli.from('venda_semanal_historico').select('semana,tipo,dados').order('semana', { ascending:true }).limit(500);
@@ -29400,53 +29423,9 @@ async function VND_init(){
     VND_calcular();
     VND_filtrar();
   }catch(e){
-    document.getElementById('vndBody').innerHTML = '<tr><td colspan="10" class="vnd-vazio">Erro ao carregar: ' + PG_esc(e.message || e) + '</td></tr>';
+    document.getElementById('vndBody').innerHTML = '<tr><td colspan="8" class="vnd-vazio">Erro ao carregar: ' + PG_esc(e.message || e) + '</td></tr>';
   }
   VND.carregando = false;
-}
-
-// Uma linha por (origem, produto): média do ano, semanas guardadas, variação e sinais de alerta.
-function VND_calcular(){
-  const rows = [];
-  Object.keys(VND_TIPO_EST).forEach(tipo => {
-    const base = VND.base[tipo];
-    const semanas = VND.hist.filter(h => h.tipo === tipo).sort((a, b) => a.semana < b.semana ? -1 : 1);
-    if(!semanas.length) return;
-    const bw = base ? +base.semanas : 0;
-    const cods = new Set(base && base.dados ? Object.keys(base.dados) : []);
-    semanas.forEach(s => Object.keys(s.dados || {}).forEach(c => cods.add(c)));
-    cods.delete('Material');
-    cods.forEach(cod => {
-      const hEst = (VND.est[VND_TIPO_EST[tipo]] || {})[normCod(cod)] || null;
-      const serie = semanas.map(s => { const q = +(s.dados || {})[cod] || 0; return { semana:s.semana, q, entrada:VND_entrada(hEst, s.semana, q) }; });
-      const soma = serie.reduce((a, x) => a + x.q, 0);
-      const bTot = base && base.dados ? (+base.dados[cod] || 0) : 0;
-      const mediaAno = bw ? bTot / bw : 0;
-      if(!soma && !bTot) return;
-      const media4 = soma / serie.length;
-      const ult = serie[serie.length - 1].q;
-      const novo = bw > 0 && mediaAno === 0 && media4 > 0;
-      const varPct = mediaAno > 0 ? (media4 / mediaAno - 1) * 100 : null;
-      let altasSeg = 0;
-      for(let i = serie.length - 1; i > 0 && serie[i].q > serie[i-1].q; i--) altasSeg++;
-      const nc = normCod(cod), d = VND.desc[nc] || {};
-      const disp = d.est ? d.est[VND_TIPO_EST[tipo]] : null;
-      // Vende mais do que entra: nas semanas com estoque registrado, a venda passou da entrada estimada (o estoque está sendo consumido).
-      const comEnt = serie.filter(x => x.entrada != null);
-      const vendaCom = comEnt.reduce((a, x) => a + x.q, 0), entradaCom = comEnt.reduce((a, x) => a + x.entrada, 0);
-      const vendeMais = comEnt.length >= VND_MIN_SEM_ENTRADA && vendaCom >= VND_MIN_VENDA_ENTRADA && vendaCom > entradaCom * VND_FATOR_ENTRADA;
-      const cob = disp != null && vendaCom > 0 ? Math.max(disp, 0) / (vendaCom / comEnt.length) : null;
-      const emAlta = (varPct != null && varPct >= VND_LIM_ALTA) || novo;
-      const estBaixo = emAlta && disp != null && disp < media4 * (1 + GIR.marg / 100);
-      rows.push({ tipo, cod, descr:d.descr || ('Código ' + cod), familia:d.familia || '', serie, mediaAno, media4, ult, varPct, delta:media4 - mediaAno, altasSeg, novo, disp, emAlta, estBaixo, vendaCom, entradaCom, nEnt:comEnt.length, vendeMais, cob, falta:comEnt.length ? vendaCom - entradaCom : null,
-        queda: varPct != null && varPct <= VND_LIM_QUEDA, chave:tipo + '|' + cod });
-    });
-  });
-  VND.rows = rows;
-  const fams = [...new Set(rows.map(r => r.familia).filter(Boolean))].sort();
-  const sel = document.getElementById('vndFam'), atual = sel.value;
-  sel.innerHTML = '<option value="">Todas</option>' + fams.map(f => '<option value="' + PG_esc(f) + '">' + PG_esc(f) + '</option>').join('');
-  sel.value = fams.includes(atual) ? atual : '';
 }
 
 // Entrada estimada na semana = estoque no começo da semana seguinte − estoque no começo desta + venda da semana.
@@ -29462,28 +29441,81 @@ function VND_entrada(hEst, semana, venda){
   return Math.max(0, hEst[d1] - hEst[d0] + venda);
 }
 
+const VND_media = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+
+// Uma linha por (origem, produto): tendência da venda, entrada média, cobertura do estoque e veredito.
+function VND_calcular(){
+  const rows = [];
+  Object.keys(VND_TIPO_EST).forEach(tipo => {
+    const base = VND.base[tipo];
+    const semanas = VND.hist.filter(h => h.tipo === tipo).sort((a, b) => a.semana < b.semana ? -1 : 1);
+    if(!semanas.length) return;
+    const bw = base ? +base.semanas : 0;
+    const cods = new Set(base && base.dados ? Object.keys(base.dados) : []);
+    semanas.forEach(s => Object.keys(s.dados || {}).forEach(c => cods.add(c)));
+    cods.delete('Material');
+    cods.forEach(cod => {
+      const hEst = (VND.est[VND_TIPO_EST[tipo]] || {})[normCod(cod)] || null;
+      const serie = semanas.map(s => { const q = +(s.dados || {})[cod] || 0; return { semana:s.semana, q, entrada:VND_entrada(hEst, s.semana, q) }; });
+      const bTot = base && base.dados ? (+base.dados[cod] || 0) : 0;
+      if(!serie.some(x => x.q > 0) && !bTot) return;
+      const mediaAno = bw ? bTot / bw : 0;
+      const qs = serie.map(x => x.q), n = qs.length;
+      // Tendência: média das 2 últimas semanas contra a média das anteriores (compara semanas vizinhas, então a sazonalidade do ano pesa pouco).
+      const vendaRec = VND_media(qs.slice(-2));
+      const ant = VND_media(qs.slice(0, -2));
+      const tend = n >= 3 && ant > 0 ? (vendaRec / ant - 1) * 100 : null;
+      const entradas = serie.filter(x => x.entrada != null);
+      const entradaMed = entradas.length >= VND_MIN_SEM_ENTRADA ? VND_media(entradas.map(x => x.entrada)) : null;
+      const vendaMesmas = entradas.length >= VND_MIN_SEM_ENTRADA ? VND_media(entradas.map(x => x.q)) : null;
+      const dsc = VND.desc[normCod(cod)] || {};
+      const disp = dsc.est ? dsc.est[VND_TIPO_EST[tipo]] : null;
+      const zerado = disp != null && disp <= 0;
+      const cob = disp != null && vendaRec > 0 ? Math.max(disp, 0) / vendaRec : null;
+      const sobe = tend != null && tend >= VND_LIM_SOBE, cai = tend != null && tend <= VND_LIM_CAI;
+      const naoAcompanha = entradaMed != null && entradaMed < vendaRec * VND_FATOR_ENTRADA;
+      let ver = 'estavel';
+      if(cob != null && cob < VND_COB_RISCO) ver = 'risco';
+      else if(sobe && ((cob != null && cob < VND_COB_BAIXA) || naoAcompanha)) ver = 'aumentar';
+      else if(sobe) ver = 'acompanha';
+      else if(cai && cob != null && cob > VND_COB_FOLGA) ver = 'reduzir';
+      // Quanto falta entrar por semana para cobrir a venda recente (só quando a produção está abaixo da venda).
+      const ajuste = entradaMed != null ? Math.max(0, vendaRec - entradaMed) : null;
+      rows.push({ tipo, cod, descr:dsc.descr || ('Código ' + cod), familia:dsc.familia || '', serie, mediaAno, vendaRec, tend, entradaMed, vendaMesmas, disp, zerado, cob, ver, prio:VND_VEREDITOS[ver].prio, ajuste, chave:tipo + '|' + cod });
+    });
+  });
+  VND.rows = rows;
+  const fams = [...new Set(rows.map(r => r.familia).filter(Boolean))].sort();
+  const sel = document.getElementById('vndFam'), atual = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + fams.map(f => '<option value="' + PG_esc(f) + '">' + PG_esc(f) + '</option>').join('');
+  sel.value = fams.includes(atual) ? atual : '';
+}
+
 function VND_filtrar(){
   if(!VND.ready) return;
   const tipo = document.getElementById('vndTipo').value, fam = document.getElementById('vndFam').value;
-  const min = +document.getElementById('vndMin').value || 0, vis = document.getElementById('vndVis').value;
+  const min = +document.getElementById('vndMin').value || 0, ver = document.getElementById('vndVer').value;
   const q = document.getElementById('vndBusca').value.trim().toLowerCase();
-  VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.familia === fam) && Math.max(r.mediaAno, r.media4) >= min
+  VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.familia === fam) && Math.max(r.vendaRec, r.mediaAno) >= min
     && (!q || r.descr.toLowerCase().includes(q) || r.cod.includes(q))
-    && (!vis || (vis === 'alta' && r.emAlta) || (vis === 'queda' && r.queda) || (vis === 'est' && r.estBaixo) || (vis === 'vmq' && r.vendeMais)));
+    && (!ver || (ver === 'acao' ? (r.ver === 'risco' || r.ver === 'aumentar') : r.ver === ver)));
   VND_render();
 }
 
+// Clicar num cartão do topo filtra pelo veredito dele.
+function VND_filtrarVer(v){ document.getElementById('vndVer').value = v; VND_filtrar(); }
+
 function VND_ordenar(col){
-  VND.ord = { col, dir: VND.ord.col === col ? -VND.ord.dir : (col === 'descr' ? 1 : -1) };
+  VND.ord = { col, dir: VND.ord.col === col ? -VND.ord.dir : (col === 'descr' || col === 'prio' ? 1 : -1) };
   VND_render();
 }
 
 function VND_spark(r){
-  const w = 70, h = 22, v = r.serie.map(x => x.q);
-  const mx = Math.max(...v, r.mediaAno), mn = Math.min(...v, r.mediaAno), span = (mx - mn) || 1;
-  const y = x => (h - 2 - (x - mn) / span * (h - 4)).toFixed(1);
-  const pts = v.map((x, i) => (v.length > 1 ? (2 + i * (w - 4) / (v.length - 1)) : w / 2).toFixed(1) + ',' + y(x)).join(' ');
-  return '<svg class="vnd-spark" width="' + w + '" height="' + h + '"><line x1="0" x2="' + w + '" y1="' + y(r.mediaAno) + '" y2="' + y(r.mediaAno) + '"/><polyline points="' + pts + '"/></svg>';
+  const w = 70, h = 24, v = r.serie.map(x => x.q);
+  const mx = Math.max(...v), mn = Math.min(...v), span = (mx - mn) || 1;
+  const y = x => (h - 3 - (x - mn) / span * (h - 6)).toFixed(1);
+  const px = i => (v.length > 1 ? (3 + i * (w - 6) / (v.length - 1)) : w / 2).toFixed(1);
+  return '<svg class="vnd-spark" width="' + w + '" height="' + h + '"><polyline points="' + v.map((x, i) => px(i) + ',' + y(x)).join(' ') + '"/><circle cx="' + px(v.length - 1) + '" cy="' + y(v[v.length - 1]) + '" r="2.6"/></svg>';
 }
 
 function VND_aviso(){
@@ -29492,37 +29524,38 @@ function VND_aviso(){
   const d = new Date(); d.setDate(d.getDate() - 7 - ((d.getDay() + 6) % 7));
   const esperada = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const ult = sems[sems.length - 1];
-  const b = VND.base.FAB || VND.base.LOJA;
-  let h = '<div class="vnd-info">' + sems.length + ' semanas guardadas (' + sems.map(VND_dd).join(', ') + ')' + (b ? ' · média do ano: ' + VND_dd(b.ini) + ' a ' + VND_dd(b.fim) + ' (' + VND_fmt(+b.semanas, 1) + ' semanas)' : '') + '. A curva cresce a cada relatório de venda semanal carregado.</div>';
+  let h = '<div class="vnd-info">' + sems.length + ' semanas guardadas (' + sems.map(VND_dd).join(', ') + '). A tendência compara as 2 últimas semanas com as anteriores; a curva cresce a cada relatório de venda semanal carregado.</div>';
   if(ult < esperada) h += '<div class="vnd-aviso">O relatório de venda da semana de ' + VND_dd(esperada) + ' ainda não foi carregado: a última semana guardada é a de ' + VND_dd(ult) + '.</div>';
   return h;
 }
 
 function VND_render(){
   document.getElementById('vndAviso').innerHTML = VND_aviso();
-  const v = VND.vis, c = VND.ord.col, dir = VND.ord.dir;
-  const alta = v.filter(r => r.emAlta).length, queda = v.filter(r => r.queda).length, est = v.filter(r => r.estBaixo).length, vmq = v.filter(r => r.vendeMais).length;
-  document.getElementById('vndKpis').innerHTML =
-    '<div class="vnd-kpi"><b>' + v.length + '</b><span>Produtos listados</span></div>' +
-    '<div class="vnd-kpi up"><b>' + alta + '</b><span>Em alta (≥ +' + VND_LIM_ALTA + '%)</span></div>' +
-    '<div class="vnd-kpi down"><b>' + queda + '</b><span>Em queda (≤ ' + VND_LIM_QUEDA + '%)</span></div>' +
-    '<div class="vnd-kpi down"><b>' + est + '</b><span>Em alta com estoque baixo</span></div>' +
-    '<div class="vnd-kpi down"><b>' + vmq + '</b><span>Vendem mais do que entram</span></div>';
-  const ord = v.slice().sort((a, b) => {
+  const cont = v => VND.rows.filter(r => r.ver === v && (!document.getElementById('vndTipo').value || r.tipo === document.getElementById('vndTipo').value)).length;
+  document.getElementById('vndKpis').innerHTML = ['risco', 'aumentar', 'acompanha', 'reduzir'].map(v =>
+    '<div class="vnd-kpi ' + VND_VEREDITOS[v].cls + '" onclick="VND_filtrarVer(\'' + v + '\')"><b>' + cont(v) + '</b><span>' + VND_VEREDITOS[v].rotulo + '</span></div>').join('');
+  const c = VND.ord.col, dir = VND.ord.dir;
+  const ord = VND.vis.slice().sort((a, b) => {
+    if(c === 'descr') return dir * String(a.descr).localeCompare(String(b.descr), 'pt-BR');
     const x = a[c], y = b[c];
-    if(c === 'descr') return dir * String(x).localeCompare(String(y), 'pt-BR');
-    return dir * ((x == null ? -Infinity : x) - (y == null ? -Infinity : y));
+    const r = (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
+    // Mesmo veredito: quem mais precisa de ajuste vem primeiro.
+    return r !== 0 ? dir * r : (b.ajuste || 0) - (a.ajuste || 0);
   });
   document.getElementById('vndBody').innerHTML = ord.length ? ord.map(r => {
-    const cls = r.varPct == null ? 'vnd-flat' : r.emAlta ? 'vnd-up' : r.queda ? 'vnd-down' : 'vnd-flat';
-    const vp = r.novo ? 'novo' : (r.varPct == null ? '—' : (r.varPct > 0 ? '+' : '') + VND_fmt(r.varPct) + '%');
-    const tags = (r.altasSeg >= 3 ? '<span class="vnd-tag alta">' + r.altasSeg + ' altas seguidas</span>' : '') + (r.estBaixo ? '<span class="vnd-tag est">estoque baixo</span>' : '') + (r.novo ? '<span class="vnd-tag novo">sem histórico</span>' : '') + (r.vendeMais ? '<span class="vnd-tag est">vende mais que entra</span>' : '');
-    return '<tr class="' + (VND.sel === r.chave ? 'sel' : '') + '" onclick="VND_abrir(\'' + r.chave + '\')"><td class="l">' + PG_esc(r.descr) + tags + '<br><span class="vnd-cod">' + (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · ' + PG_esc(r.cod) + (r.familia ? ' · ' + PG_esc(r.familia) : '') + '</span></td>' +
-      '<td>' + VND_fmt(r.mediaAno, 1) + '</td><td>' + VND_fmt(r.media4, 1) + '</td><td>' + VND_fmt(r.ult) + '</td>' +
-      '<td class="' + cls + '">' + vp + '</td><td class="' + cls + '">' + (r.delta > 0 ? '+' : '') + VND_fmt(r.delta, 1) + '</td><td>' + VND_spark(r) + '</td><td>' + (r.disp == null ? '—' : VND_fmt(r.disp)) + '</td>' +
-      '<td class="' + (r.cob != null && r.cob < 1 ? 'vnd-down' : '') + '">' + (r.cob == null ? '—' : VND_fmt(r.cob, 1)) + '</td>' +
-      '<td class="' + (r.vendeMais ? 'vnd-down' : '') + '">' + (r.nEnt ? VND_fmt(r.entradaCom) + ' × ' + VND_fmt(r.vendaCom) : '—') + '</td></tr>';
-  }).join('') : '<tr><td colspan="10" class="vnd-vazio">Nenhum produto com esses filtros.</td></tr>';
+    const V = VND_VEREDITOS[r.ver];
+    const t = r.tend == null ? '—' : (r.tend > 0 ? '↑ +' : r.tend < 0 ? '↓ ' : '→ ') + VND_fmt(r.tend) + '%';
+    const tcls = r.tend == null ? 'vnd-flat' : r.tend >= VND_LIM_SOBE ? 'vnd-up' : r.tend <= VND_LIM_CAI ? 'vnd-down' : 'vnd-flat';
+    const cob = r.cob == null ? '—' : VND_fmt(r.cob, 1) + ' sem';
+    const aviso = r.zerado ? '<br><span class="vnd-cod" title="Com o estoque zerado a venda real pode ser maior do que a registrada">zerado</span>' : '';
+    const aj = r.ajuste == null ? '—' : (r.ajuste > 0 && (r.ver === 'aumentar' || r.ver === 'risco') ? '+' + VND_fmt(r.ajuste) + '/sem' : '—');
+    return '<tr class="' + (VND.sel === r.chave ? 'sel' : '') + '" onclick="VND_abrir(\'' + r.chave + '\')"><td class="l">' + PG_esc(r.descr) + '<br><span class="vnd-cod">' + (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · ' + PG_esc(r.cod) + (r.familia ? ' · ' + PG_esc(r.familia) : '') + '</span></td>' +
+      '<td class="l"><span class="vnd-ver ' + V.cls + '">' + V.rotulo + '</span></td>' +
+      '<td>' + VND_spark(r) + '</td><td class="' + tcls + '">' + t + '</td>' +
+      '<td>' + VND_fmt(r.vendaRec) + '</td><td>' + (r.entradaMed == null ? '—' : VND_fmt(r.entradaMed)) + '</td>' +
+      '<td class="' + (r.cob != null && r.cob < VND_COB_RISCO ? 'vnd-down' : '') + '">' + cob + aviso + '</td>' +
+      '<td class="' + (aj !== '—' ? 'vnd-down' : '') + '">' + aj + '</td></tr>';
+  }).join('') : '<tr><td colspan="8" class="vnd-vazio">Nenhum produto com esses filtros.</td></tr>';
   if(VND.sel && !VND.vis.some(r => r.chave === VND.sel)) document.getElementById('vndGraf').style.display = 'none';
 }
 
@@ -29534,7 +29567,7 @@ function VND_abrir(chave){
   document.getElementById('vndGrafT').textContent = r.descr;
   const cEnt = r.serie.filter(x => x.entrada != null);
   const resumo = cEnt.length ? ' · nas ' + cEnt.length + ' semanas com estoque registrado: entrou ' + VND_fmt(cEnt.reduce((a, x) => a + x.entrada, 0)) + ', vendeu ' + VND_fmt(cEnt.reduce((a, x) => a + x.q, 0)) : ' · sem fotos de estoque nessas semanas';
-  document.getElementById('vndGrafS').textContent = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + ' · tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')' + resumo;
+  document.getElementById('vndGrafS').textContent = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + ' · ' + VND_VEREDITOS[r.ver].rotulo + ' · tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')' + resumo;
   const labels = r.serie.map(x => 'sem. ' + VND_dd(x.semana));
   if(VND.chart) VND.chart.destroy();
   VND.chart = new Chart(document.getElementById('vndCanvas'), {
