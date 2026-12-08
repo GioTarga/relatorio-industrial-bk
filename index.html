@@ -4952,7 +4952,8 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <input type="date" id="vndAte" onchange="VND_redesenhar()">
         <span class="vnd-presets"><button type="button" onclick="VND_preset(7)">7 dias</button><button type="button" onclick="VND_preset(14)">14 dias</button><button type="button" onclick="VND_preset(30)">30 dias</button><button type="button" onclick="VND_preset(90)">90 dias</button><button type="button" onclick="VND_preset(0)">Tudo</button></span>
       </div>
-      <div class="vnd-graf-c"><canvas id="vndCanvas"></canvas></div>
+      <div class="vnd-vazio" id="vndGrafMsg" style="display:none"></div>
+      <div class="vnd-graf-c" id="vndGrafC1"><canvas id="vndCanvas"></canvas></div>
       <div class="vnd-graf-t2" id="vndGrafT2" style="display:none">Estoque no dia (foto do estoque)</div>
       <div class="vnd-graf-c vnd-graf-c2" id="vndGrafC2" style="display:none"><canvas id="vndCanvas2"></canvas></div>
     </div>
@@ -29647,6 +29648,7 @@ function VND_desenhar(r){
   if(VND.chart2) VND.chart2.destroy();
   VND.chart = VND.chart2 = null;
   const dia = VND.modo === 'dia';
+  document.getElementById('vndGrafMsg').style.display = 'none'; document.getElementById('vndGrafC1').style.display = 'block';
   document.getElementById('vndGrafT2').style.display = dia ? 'block' : 'none';
   document.getElementById('vndGrafC2').style.display = dia ? 'block' : 'none';
   const opt = (tit) => ({ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:true, title:{ display:true, text:tit + (un ? ' (em ' + un + 's)' : '') } } } });
@@ -29686,6 +29688,12 @@ function VND_desenhar(r){
   document.getElementById('vndGrafS').textContent = quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · ' + nVenda + ' dia(s) com venda e ' + nEst + ' com foto de estoque'
     + (dvs.length ? ' · venda diária guardada de ' + VND_dd(dvs[0]) + ' a ' + VND_dd(dvs[dvs.length - 1]) : ' · este produto não tem venda diária guardada')
     + (nVenda ? ' · total vendido no período: ' + VND_fmt(venda.reduce((a, v) => a + (v || 0), 0)) : '');
+  if(!nVenda){
+    // Sem venda diária no período: em vez de um gráfico vazio, explica e deixa só o estoque.
+    document.getElementById('vndGrafC1').style.display = 'none';
+    const m = document.getElementById('vndGrafMsg'); m.style.display = 'block';
+    m.textContent = 'Não há venda diária guardada para este produto entre ' + VND_dd(ini) + ' e ' + VND_dd(fim) + (dvs.length ? ' (a venda diária guardada vai de ' + VND_dd(dvs[0]) + ' a ' + VND_dd(dvs[dvs.length - 1]) + ').' : '.') + ' Abaixo, o estoque dia a dia no período.';
+  } else
   VND.chart = new Chart(document.getElementById('vndCanvas'), {
     type:'bar',
     data:{ labels:lab, datasets:[
