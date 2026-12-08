@@ -4965,6 +4965,8 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="pg-bar no-print">
       <label for="pgData">Data da produção</label>
       <input type="date" id="pgData" onchange="PG_carregar()">
+      <label for="pgTurno">Turno</label>
+      <select id="pgTurno" onchange="PG_carregar()" title="Plantão = produção extra do dia (ex.: noite), separada da produção do expediente normal"><option value="NORMAL">Expediente</option><option value="PLANTAO">Plantão</option></select>
       <span class="pg-status" id="pgStatus"></span>
       <span class="pg-sp"></span>
       <button class="pg-btn" onclick="PG_copiar()">Copiar de outro dia</button>
@@ -21047,18 +21049,18 @@ async function ENVOP_salvar(cod){
   ok.disabled=true;st.textContent='Salvando…';
   try{
     const cli=getSupabaseClient();
-    const ex=await cli.from('programacao_producao').select('*').eq('data',data).order('setor').order('ordem');
+    const ex=await cli.from('programacao_producao').select('*').eq('data',data).eq('turno','NORMAL').order('setor').order('ordem');
     if(ex.error)throw ex.error;
     const rows=ex.data||[];
     const dup=rows.find(r=>normCod(String(r.codigo||''))===normCod(String(cod)));
     if(dup&&!confirm('Este produto já está na Programação de '+PG_dataBR(data)+' ('+PG_qtdTxt(dup)+'). Adicionar mesmo assim?')){ok.disabled=false;st.textContent='';return;}
-    const novo={data,setor,ordem:rows.filter(r=>r.setor===setor).length,codigo:item.codigo,produto:(cat&&cat.descricao)||item.descricao||'',quantidade:qtd,qtd_rodada1:null,qtd_rodada2:null,unidade:v('envopUn'),maquina:v('envopMaq')||null,destino:v('envopDest').trim()||null,observacao:v('envopObs').trim()||null,qtd_loja:null,un_loja:null,qtd_loja2:null,un_loja2:null};
+    const novo={data,turno:'NORMAL',setor,ordem:rows.filter(r=>r.setor===setor).length,codigo:item.codigo,produto:(cat&&cat.descricao)||item.descricao||'',quantidade:qtd,qtd_rodada1:null,qtd_rodada2:null,unidade:v('envopUn'),maquina:v('envopMaq')||null,destino:v('envopDest').trim()||null,observacao:v('envopObs').trim()||null,qtd_loja:null,un_loja:null,qtd_loja2:null,un_loja2:null};
     const ins=await cli.from('programacao_producao').insert([novo]);
     if(ins&&ins.error)throw ins.error;
     const todas=rows.concat([novo]);
     PG_sincronizarOP(data,todas);
     const pgd=document.getElementById('pgData');
-    if(PG_ready&&pgd&&pgd.value===data&&!PG_dirty){PG_rows=todas;try{PG_render();}catch(e){}}
+    if(PG_ready&&pgd&&pgd.value===data&&PG_turno()==='NORMAL'&&!PG_dirty){PG_rows=todas;try{PG_render();}catch(e){}}
     st.textContent='Enviado ✓';
     setTimeout(ENVOP_fechar,700);
   }catch(e){ok.disabled=false;st.textContent='Erro: '+(e.message||e);}
@@ -29196,6 +29198,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #pcpProgView{display:none}
 #pcpProgView .pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);margin-bottom:14px}
 #pcpProgView .pg-bar label{font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-soft)}
+#pcpProgView .pg-bar select{padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;font-weight:700;background:var(--cream);color:var(--ink)}
+#pcpProgView .pg-bar.plantao{background:#fff3d6;border-color:#d99a1c}
 #pcpProgView .pg-bar input[type=date]{padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;font-weight:700;background:var(--cream);color:var(--ink)}
 #pcpProgView .pg-sp{flex:1}
 #pcpProgView .pg-btn{padding:7px 14px;font-size:11px;font-weight:700;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;cursor:pointer;font-family:inherit}
@@ -29343,6 +29347,8 @@ function PG_hojeMais(dias){
 function PG_esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function PG_fmt(n){ return Number(n).toLocaleString('pt-BR'); }
 function PG_dataBR(iso){ const p = String(iso).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+function PG_turno(){ const e = document.getElementById('pgTurno'); return e && e.value === 'PLANTAO' ? 'PLANTAO' : 'NORMAL'; }
+function PG_dataTxt(iso){ return PG_dataBR(iso) + (PG_turno() === 'PLANTAO' ? ' · PLANTÃO' : ''); }
 function PG_semAcento(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,''); }
 // Rótulo curto da unidade conforme a quantidade
 function PG_un(q, u){
@@ -30038,12 +30044,14 @@ async function PG_carregar(){
   if(!data) return;
   if(PG_dirty && !confirm('Há alterações não salvas. Trocar de data mesmo assim?')) return;
   PG_status('Carregando…');
+  const bar = document.querySelector('#pcpProgView .pg-bar'); if(bar) bar.classList.toggle('plantao', PG_turno() === 'PLANTAO');
+  const tx = PG_turno() === 'PLANTAO' ? 'plantão' : 'programação';
   try{
-    const { data: rows, error } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', data).order('setor').order('ordem');
+    const { data: rows, error } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', data).eq('turno', PG_turno()).order('setor').order('ordem');
     if(error) throw error;
     PG_rows = rows || [];
     PG_dirty = false;
-    PG_status(PG_rows.length ? PG_rows.length + ' itens programados' : 'Sem programação para esta data', PG_rows.length ? 'ok' : '');
+    PG_status(PG_rows.length ? PG_rows.length + ' itens no ' + (PG_turno() === 'PLANTAO' ? 'plantão' : 'expediente') : 'Sem ' + tx + ' para esta data', PG_rows.length ? 'ok' : '');
   }catch(e){
     PG_rows = [];
     PG_status('Erro ao carregar: ' + (e.message || e), 'dirty');
@@ -30186,7 +30194,7 @@ async function PG_copiar(){
   if(!origem) return;
   if(PG_rows.length && !confirm('Isso substitui a programação atual da tela. Continuar?')) return;
   try{
-    const { data, error } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', origem).order('setor').order('ordem');
+    const { data, error } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', origem).eq('turno', PG_turno()).order('setor').order('ordem');
     if(error) throw error;
     if(!data || !data.length){ alert('Não há programação em ' + origem + '.'); return; }
     const destino = document.getElementById('pgData').value;
@@ -30208,20 +30216,23 @@ async function PG_salvar(){
   PG_status('Salvando…');
   try{
     const client = getSupabaseClient();
-    const del = await client.from('programacao_producao').delete().eq('data', data);
+    const del = await client.from('programacao_producao').delete().eq('data', data).eq('turno', PG_turno());
     if(del && del.error) throw del.error;
     const cont = {};
     const novas = validos.map(r => {
       cont[r.setor] = (cont[r.setor] || 0);
-      return { data, setor: r.setor, ordem: cont[r.setor]++, codigo: r.codigo || null, produto: String(r.produto).trim(), quantidade: r.quantidade, qtd_rodada1: PG_rodadasOn(r) && r.qtd_rodada1 != null ? r.qtd_rodada1 : null, qtd_rodada2: PG_rodadasOn(r) && r.qtd_rodada2 != null ? r.qtd_rodada2 : null, unidade: r.unidade, maquina: r.maquina || null, destino: r.destino || null, observacao: r.observacao || null, qtd_loja: r.qtd_loja > 0 ? r.qtd_loja : null, un_loja: r.qtd_loja > 0 ? (r.un_loja || (PG_lojaInfo(r) || {}).un || null) : null, qtd_loja2: r.qtd_loja2 > 0 ? r.qtd_loja2 : null, un_loja2: r.qtd_loja2 > 0 ? (r.un_loja2 || ((PG_lojasInfo(r)[1]) || {}).un || null) : null };
+      return { data, turno: PG_turno(), setor: r.setor, ordem: cont[r.setor]++, codigo: r.codigo || null, produto: String(r.produto).trim(), quantidade: r.quantidade, qtd_rodada1: PG_rodadasOn(r) && r.qtd_rodada1 != null ? r.qtd_rodada1 : null, qtd_rodada2: PG_rodadasOn(r) && r.qtd_rodada2 != null ? r.qtd_rodada2 : null, unidade: r.unidade, maquina: r.maquina || null, destino: r.destino || null, observacao: r.observacao || null, qtd_loja: r.qtd_loja > 0 ? r.qtd_loja : null, un_loja: r.qtd_loja > 0 ? (r.un_loja || (PG_lojaInfo(r) || {}).un || null) : null, qtd_loja2: r.qtd_loja2 > 0 ? r.qtd_loja2 : null, un_loja2: r.qtd_loja2 > 0 ? (r.un_loja2 || ((PG_lojasInfo(r)[1]) || {}).un || null) : null };
     });
     if(novas.length){
       const ins = await client.from('programacao_producao').insert(novas);
       if(ins && ins.error) throw ins.error;
     }
     PG_rows = novas; PG_dirty = false;
-    PG_sincronizarOP(data, novas);
-    PG_status('Salvo · ' + novas.length + ' itens', 'ok');
+    // A OP do dia reúne expediente + plantão
+    let paraOP = novas;
+    try{ const tdo = await client.from('programacao_producao').select('*').eq('data', data).order('turno').order('setor').order('ordem'); if(!tdo.error && tdo.data) paraOP = tdo.data; }catch(e){}
+    PG_sincronizarOP(data, paraOP);
+    PG_status('Salvo · ' + novas.length + ' itens' + (PG_turno() === 'PLANTAO' ? ' (plantão)' : ''), 'ok');
     PG_render();
   }catch(e){
     PG_status('Erro ao salvar: ' + (e.message || e), 'dirty');
@@ -30321,7 +30332,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   const linhas = PG_porSetor(setor); if(!linhas.length) return pag;
   const data = document.getElementById('pgData').value;
   const rec = PG_RECHEIO.includes(setor);
-  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'Programação de produção ' + PG_dataBR(data));
+  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'Programação de produção ' + PG_dataTxt(data));
   PG_cabecalhoSetor(doc, W, nomeTela, data);
   if(PG_rodadasOn({ setor }) && modo !== 'destino'){
     // Padaria Noturno: duas rodadas por noite, cada uma com planejado, produzido, início e fim
@@ -30363,7 +30374,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
 function PG_paginaTodos(doc, titulo, nome, tipo, pag){
   const data = document.getElementById('pgData').value;
-  const W = PG_novaPagina(doc, 'p', titulo, 'Programação de produção ' + PG_dataBR(data));
+  const W = PG_novaPagina(doc, 'p', titulo, 'Programação de produção ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
   doc.text('1. ' + nome, 12, 31);
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
@@ -30406,7 +30417,7 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag){
 // Resumo da OP (1 página vertical) para enviar por e-mail
 function PG_paginaResumo(doc, pag){
   const data = document.getElementById('pgData').value;
-  const W = PG_novaPagina(doc, 'p', 'BREAD KING  ·  RESUMO DA ORDEM DE PRODUÇÃO', 'Data: ' + PG_dataBR(data));
+  const W = PG_novaPagina(doc, 'p', 'BREAD KING  ·  RESUMO DA ORDEM DE PRODUÇÃO', 'Data: ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO); doc.text('1. TOTAIS POR SETOR', 12, 30);
   const tot = [];
   PG_SETORES.forEach(s => {
@@ -30513,7 +30524,7 @@ function PG_prioGerar(){ PG_exportar('prio'); }
 function PG_paginaPrioridades(doc, pag){
   const data = document.getElementById('pgData').value;
   const itens = PG_prioLista;
-  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  PRIORIDADES DA FILA DE EMBALAGEM', 'Estoque de ' + PG_dataBR(PG_estoqueData) + '  ·  produção de ' + PG_dataBR(data));
+  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  PRIORIDADES DA FILA DE EMBALAGEM', 'Estoque de ' + PG_dataBR(PG_estoqueData) + '  ·  produção de ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
   doc.text('1. PRODUTOS PRIORITÁRIOS PARA EMBALAR', 12, 31);
   doc.setFont('helvetica','normal'); doc.setFontSize(9);
@@ -30563,7 +30574,7 @@ async function PG_exportar(chave){
   }else pag = PG_montar(doc, chave, pag);
   doc.deletePage(1);
   const nome = chave === 'tudo' ? 'programacao-producao' : PG_VERSOES[chave].arq;
-  doc.save(nome + '-' + data + '.pdf');
+  doc.save(nome + '-' + data + (PG_turno() === 'PLANTAO' ? '-plantao' : '') + '.pdf');
 }
 </script>
 
