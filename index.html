@@ -4944,18 +4944,14 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <div class="vnd-graf-t" id="vndGrafT"></div>
       <div class="vnd-graf-s" id="vndGrafS"></div>
       <div class="vnd-graf-ctl no-print">
-        <label for="vndModo">Visão</label>
-        <select id="vndModo" onchange="VND_modo()"><option value="sem">Semanal</option><option value="dia">Diária</option></select>
         <label for="vndDe">De</label>
         <input type="date" id="vndDe" onchange="VND_redesenhar()">
         <label for="vndAte">Até</label>
         <input type="date" id="vndAte" onchange="VND_redesenhar()">
         <span class="vnd-presets"><button type="button" onclick="VND_preset(7)">7 dias</button><button type="button" onclick="VND_preset(14)">14 dias</button><button type="button" onclick="VND_preset(30)">30 dias</button><button type="button" onclick="VND_preset(90)">90 dias</button><button type="button" onclick="VND_preset(0)">Tudo</button></span>
       </div>
-      <div class="vnd-vazio" id="vndGrafMsg" style="display:none"></div>
       <div class="vnd-graf-c" id="vndGrafC1"><canvas id="vndCanvas"></canvas></div>
-      <div class="vnd-graf-t2" id="vndGrafT2" style="display:none">Estoque no dia (foto do estoque)</div>
-      <div class="vnd-graf-c vnd-graf-c2" id="vndGrafC2" style="display:none"><canvas id="vndCanvas2"></canvas></div>
+
     </div>
     <div class="vnd-wrap"><table>
       <thead><tr>
@@ -29452,19 +29448,8 @@ async function VND_init(){
       });
       if(pg.data.length < 1000) break;
     }
-    // Venda diária (Porto Belo, UN 002): guarda por código e dia; dia_parcial = dia ainda aberto na hora da carga.
     VND.dia = {};
-    for(let ini = 0; ; ini += 1000){
-      const pg = await cli.from('vendas_diarias').select('data,codigo_material,qtde_vendida,dia_parcial').order('data', { ascending:true }).range(ini, ini + 999);
-      if(pg.error || !pg.data || !pg.data.length) break;
-      pg.data.forEach(r => {
-        const c = normCod(String(r.codigo_material || '').trim());
-        if(c) ((VND.dia[c] = VND.dia[c] || {})[r.data] = { q:(VND.dia[c] && VND.dia[c][r.data] ? VND.dia[c][r.data].q : 0) + (Number(r.qtde_vendida) || 0), parcial:!!r.dia_parcial });
-      });
-      if(pg.data.length < 1000) break;
-    }
     VND.maxDia = ''; VND.minVenda = '';
-    Object.keys(VND.dia).forEach(c => Object.keys(VND.dia[c]).forEach(d => { if(!VND.minVenda || d < VND.minVenda) VND.minVenda = d; }));
     Object.keys(VND.est).forEach(t => Object.keys(VND.est[t]).forEach(c => Object.keys(VND.est[t][c]).forEach(d => { if(d > VND.maxDia) VND.maxDia = d; })));
     VND.ready = true;
     VND_calcular();
@@ -29618,18 +29603,6 @@ function VND_preset(n){
   VND_redesenhar();
 }
 
-function VND_modo(){
-  VND.modo = document.getElementById('vndModo').value;
-  // Na visão diária o gráfico precisa de um período: se estiver vazio, abre nos últimos 30 dias.
-  if(VND.modo === 'dia' && !document.getElementById('vndDe').value){
-    const ate = VND.maxDia || new Date().toISOString().slice(0, 10);
-    let ini = VND.minVenda || VND_addDias(ate, -13);          // começa no primeiro dia com venda diária guardada
-    if(ini < VND_addDias(ate, -29)) ini = VND_addDias(ate, -29);
-    document.getElementById('vndAte').value = ate; document.getElementById('vndDe').value = ini;
-  }
-  VND_redesenhar();
-}
-
 function VND_redesenhar(){
   const r = VND.rows.find(x => x.chave === VND.sel);
   if(r) VND_desenhar(r);
@@ -29648,71 +29621,42 @@ function VND_abrir(chave){
 function VND_desenhar(r){
   const de = document.getElementById('vndDe').value, ate = document.getElementById('vndAte').value;
   const un = VND_un(r.un, 'nome');
-  const quem = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + (un ? ' · unidade: ' + un : '') + ' · ' + VND_VEREDITOS[r.ver].rotulo;
   document.getElementById('vndGrafT').textContent = r.descr;
   if(VND.chart) VND.chart.destroy();
-  if(VND.chart2) VND.chart2.destroy();
-  VND.chart = VND.chart2 = null;
-  const dia = VND.modo === 'dia';
-  document.getElementById('vndGrafMsg').style.display = 'none'; document.getElementById('vndGrafC1').style.display = 'block';
-  document.getElementById('vndGrafT2').style.display = dia ? 'block' : 'none';
-  document.getElementById('vndGrafC2').style.display = dia ? 'block' : 'none';
-  const opt = (tit) => ({ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:true, title:{ display:true, text:tit + (un ? ' (em ' + un + 's)' : '') } } } });
-
-  if(!dia){
-    // Semanal: mesmas semanas de antes, limitadas ao período escolhido (uma semana entra se qualquer dia dela cai no período).
-    const serie = r.serie.filter(x => (!de || VND_addDias(x.semana, 6) >= de) && (!ate || x.semana <= ate));
-    const cEnt = serie.filter(x => x.entrada != null);
-    const resumo = cEnt.length ? ' · nas ' + cEnt.length + ' semanas com estoque registrado: entrou ' + VND_fmt(cEnt.reduce((a, x) => a + x.entrada, 0)) + ', vendeu ' + VND_fmt(cEnt.reduce((a, x) => a + x.q, 0)) : ' · sem fotos de estoque nessas semanas';
-    document.getElementById('vndGrafS').textContent = quem + ' · tracejada = média semanal do ano (' + VND_fmt(r.mediaAno, 1) + ')' + resumo;
-    VND.chart = new Chart(document.getElementById('vndCanvas'), {
-      type:'line',
-      data:{ labels:serie.map(x => 'sem. ' + VND_dd(x.semana)), datasets:[
-        { label:'Venda semanal', data:serie.map(x => x.q), borderColor:'#7a1a14', backgroundColor:'rgba(122,26,20,.12)', fill:true, tension:.25, pointRadius:4, borderWidth:2 },
-        { label:'Entrada estimada no estoque', data:serie.map(x => x.entrada), borderColor:'#2f7d52', backgroundColor:'#2f7d52', fill:false, tension:.25, pointRadius:4, borderWidth:2, spanGaps:false },
-        { label:'Média do ano (venda)', data:serie.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
-      ] },
-      options:opt('Quantidade por semana')
-    });
-    return;
-  }
-
-  // Diária: um ponto por dia do período. Venda vem de vendas_diarias (Porto Belo, UN 002); estoque, das fotos diárias.
+  // Um só gráfico: estoque DIA a DIA (posição de cada dia) e venda/entrada SEMANAIS (total da semana, em degraus), na mesma unidade.
+  const hEst = (VND.est[VND_TIPO_EST[r.tipo]] || {})[normCod(r.cod)] || {};
+  const datasEst = Object.keys(hEst).sort();
+  const primeiro = [datasEst[0], r.serie.length ? r.serie[0].semana : ''].filter(Boolean).sort()[0] || '';
   const fim = ate || VND.maxDia || new Date().toISOString().slice(0, 10);
-  const ini = de || VND_addDias(fim, -29);
+  const ini = de || primeiro || VND_addDias(fim, -29);
   const dias = [];
   for(let d = ini; d <= fim && dias.length < 400; d = VND_addDias(d, 1)) dias.push(d);
-  const hEst = (VND.est[VND_TIPO_EST[r.tipo]] || {})[normCod(r.cod)] || {};
-  const vd = VND.dia[normCod(r.cod)] || {};
-  const venda = dias.map(d => vd[d] ? vd[d].q : null);
-  // Entrada do dia = estoque do dia seguinte − estoque do dia + venda do dia (só quando existem as duas fotos e a venda).
-  const entrada = dias.map(d => { const n = VND_addDias(d, 1); return vd[d] && hEst[d] != null && hEst[n] != null ? Math.max(0, hEst[n] - hEst[d] + vd[d].q) : null; });
-  const estoque = dias.map(d => hEst[d] != null ? hEst[d] : null);
-  const nVenda = venda.filter(v => v != null).length, nEst = estoque.filter(v => v != null).length;
-  const dvs = Object.keys(vd).sort();
-  const lab = dias.map(d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'short' }).replace('.', '') + ' ' + VND_dd(d));
-  document.getElementById('vndGrafS').textContent = quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · ' + nVenda + ' dia(s) com venda e ' + nEst + ' com foto de estoque'
-    + (dvs.length ? ' · venda diária guardada de ' + VND_dd(dvs[0]) + ' a ' + VND_dd(dvs[dvs.length - 1]) : ' · este produto não tem venda diária guardada')
-    + (nVenda ? ' · total vendido no período: ' + VND_fmt(venda.reduce((a, v) => a + (v || 0), 0)) : '');
-  if(!nVenda){
-    // Sem venda diária no período: em vez de um gráfico vazio, explica e deixa só o estoque.
-    document.getElementById('vndGrafC1').style.display = 'none';
-    const m = document.getElementById('vndGrafMsg'); m.style.display = 'block';
-    m.textContent = 'Não há venda diária guardada para este produto entre ' + VND_dd(ini) + ' e ' + VND_dd(fim) + (dvs.length ? ' (a venda diária guardada vai de ' + VND_dd(dvs[0]) + ' a ' + VND_dd(dvs[dvs.length - 1]) + ').' : '.') + ' Abaixo, o estoque dia a dia no período.';
-  } else
-  VND.chart = new Chart(document.getElementById('vndCanvas'), {
-    type:'bar',
-    plugins: window.ChartDataLabels ? [window.ChartDataLabels] : [],
-    data:{ labels:lab, datasets:[
-      { type:'bar', label:'Venda do dia', data:venda, backgroundColor:dias.map(d => vd[d] && vd[d].parcial ? 'rgba(122,26,20,.35)' : '#7a1a14'), borderRadius:3, maxBarThickness:34 },
-      { type:'bar', label:'Entrada estimada no estoque', data:entrada, backgroundColor:'#2f7d52', borderRadius:3, maxBarThickness:34 }
-    ] },
-    options:Object.assign(opt('Quantidade por dia'), { plugins:{ legend:{ position:'bottom' }, datalabels:{ display:ctx => dias.length <= 16 && ctx.dataset.data[ctx.dataIndex] != null, anchor:'end', align:'top', color:'#3a2a2a', font:{ size:10, weight:'700' }, formatter:v => VND_fmt(v) } } })
+  const idx = {}; dias.forEach((d, i) => { idx[d] = i; });
+  const venda = dias.map(() => null), entrada = dias.map(() => null);
+  let nSem = 0;
+  r.serie.forEach(x => {
+    let usou = false;
+    for(let k = 0; k < 7; k++){
+      const i = idx[VND_addDias(x.semana, k)];
+      if(i != null){ venda[i] = x.q; entrada[i] = x.entrada; usou = true; }
+    }
+    if(usou) nSem++;
   });
-  VND.chart2 = new Chart(document.getElementById('vndCanvas2'), {
+  const estoque = dias.map(d => hEst[d] != null ? hEst[d] : null);
+  const nEst = estoque.filter(v => v != null).length;
+  const quem = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + (un ? ' · unidade: ' + un : '') + ' · ' + VND_VEREDITOS[r.ver].rotulo;
+  document.getElementById('vndGrafS').textContent = quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · estoque = posição de cada dia (' + nEst + ' dias com posição) · venda e entrada = total de cada semana (' + nSem + ' semanas) · tracejada = média semanal de venda do ano (' + VND_fmt(r.mediaAno, 1) + ')';
+  const lab = dias.map(d => (dias.length <= 31 ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'short' }).replace('.', '') + ' ' : '') + VND_dd(d));
+  VND.chart = new Chart(document.getElementById('vndCanvas'), {
     type:'line',
-    data:{ labels:lab, datasets:[{ label:'Estoque', data:estoque, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.10)', fill:true, tension:.2, pointRadius:3, borderWidth:2, spanGaps:true }] },
-    options:Object.assign(opt('Estoque'), { scales:{ y:{ beginAtZero:false, title:{ display:true, text:'Estoque' + (un ? ' (em ' + un + 's)' : '') } } }, plugins:{ datalabels:{ display:false }, legend:{ display:false } } })
+    data:{ labels:lab, datasets:[
+      { label:'Estoque (dia a dia)', data:estoque, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.10)', fill:true, tension:.2, pointRadius:dias.length <= 45 ? 3 : 0, borderWidth:2, spanGaps:true },
+      { label:'Venda da semana', data:venda, borderColor:'#7a1a14', backgroundColor:'#7a1a14', stepped:'before', pointRadius:0, borderWidth:2.5, fill:false },
+      { label:'Entrada estimada da semana', data:entrada, borderColor:'#2f7d52', backgroundColor:'#2f7d52', stepped:'before', pointRadius:0, borderWidth:2.5, fill:false },
+      { label:'Média do ano (venda semanal)', data:dias.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
+    ] },
+    options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } },
+      scales:{ y:{ beginAtZero:true, title:{ display:true, text:'Quantidade' + (un ? ' (em ' + un + 's)' : '') } }, x:{ ticks:{ maxTicksLimit:16, autoSkip:true } } } }
   });
 }
 
