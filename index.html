@@ -4985,6 +4985,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="pg-export no-print" id="pgExport">
       <button class="pg-btn primary" onclick="PG_exportar('tudo')">Tudo em 1 PDF</button>
       <button class="pg-btn" onclick="PG_exportar('setores')">Folhas dos setores</button>
+      <button class="pg-btn" onclick="PG_exportar('verso')">Verso (paradas)</button>
       <button class="pg-btn" onclick="PG_exportar('bate')">Bate Pão</button>
       <button class="pg-btn" onclick="PG_exportar('emb')">Embalagem</button>
       <button class="pg-btn" onclick="PG_exportar('qc')">Química e Cozinha</button>
@@ -30378,13 +30379,13 @@ function PG_rodape(doc, pag){
 }
 function PG_paradasEObs(doc, W, y){
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
-  doc.text('2. PARADAS NÃO PROGRAMADAS', 12, y + 4);
+  doc.text('2. PRODUÇÕES EXTRAS', 12, y + 4);
   doc.autoTable(PG_estiloTabela({
     startY: y + 6, margin: { left: 12, right: 12 },
-    head: [['Produto / máquina','Motivo da parada','Início','Fim','Tempo (min)']],
+    head: [['Produto','Justificativa da produção','Início','Fim','Total produzido']],
     body: [['','','','',''],['','','','',''],['','','','','']],
     styles: { fontSize: 8, cellPadding: 2.6, lineColor: PG_LINHA, lineWidth: 0.2 },
-    columnStyles: { 0:{cellWidth:70}, 1:{cellWidth:'auto'}, 2:{cellWidth:20}, 3:{cellWidth:20}, 4:{cellWidth:26} }
+    columnStyles: { 0:{cellWidth:70}, 1:{cellWidth:'auto'}, 2:{cellWidth:20}, 3:{cellWidth:20}, 4:{cellWidth:30} }
   }));
   let y2 = doc.lastAutoTable.finalY + 6;
   const H = doc.internal.pageSize.getHeight();
@@ -30525,6 +30526,49 @@ function PG_paginaResumo(doc, pag){
   return pag + 1;
 }
 
+
+// Folha do VERSO (A4 vertical): apontamento de paradas não programadas, impressa no verso das folhas dos setores
+const PG_MOTIVOS_PARADA = ['Falha mecânica','Falta de massa','Falta de recheio','Falta de insumo (ingrediente)','Recheio fora do padrão','Massa fora do padrão','Falta de caixas','Falta de carrinhos','Falta de telas','Falta de colaboradores'];
+function PG_paginaVerso(doc, pag){
+  const data = document.getElementById('pgData').value;
+  const W = PG_novaPagina(doc, 'p', 'APONTAMENTO DE PARADAS NÃO PROGRAMADAS', 'Bread King  ·  ' + PG_dataTxt(data));
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...PG_TEXTO);
+  doc.text('Setor:', 12, 30); doc.setDrawColor(...PG_LINHA); doc.line(23, 30.5, 100, 30.5);
+  doc.text('Data:', 106, 30); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), 117, 30);
+  doc.setFont('helvetica','normal'); doc.text('Líder:', 142, 30); doc.line(153, 30.5, W - 12, 30.5);
+  const nL = 11, hCel = (297 - 36 - 9 - 16) / nL;
+  doc.autoTable(PG_estiloTabela({
+    startY: 35, margin: { left: 12, right: 12 },
+    head: [['Tempo parado (min)','Motivo da parada (marque com X)','Descrição / produto e máquina']],
+    body: Array.from({ length: nL }, () => ['', '', '']),
+    bodyStyles: { minCellHeight: hCel },
+    columnStyles: { 0:{cellWidth:30}, 1:{cellWidth:100}, 2:{cellWidth:'auto'} },
+    didDrawCell: h => {
+      if(h.section !== 'body') return;
+      if(h.column.index === 0){
+        doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(136,136,136);
+        doc.text('min', h.cell.x + h.cell.width - 3, h.cell.y + h.cell.height - 2.5, { align: 'right' });
+        doc.setTextColor(...PG_TEXTO);
+      }
+      if(h.column.index !== 1) return;
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...PG_TEXTO); doc.setDrawColor(...PG_TEXTO); doc.setLineWidth(0.25);
+      const lin = 5, passo = (h.cell.height - 4) / lin;
+      PG_MOTIVOS_PARADA.forEach((m, i) => {
+        const c = Math.floor(i / lin), l = i % lin;
+        const x = h.cell.x + 4 + c * 50, y = h.cell.y + 3 + l * passo + passo / 2;
+        doc.rect(x, y - 1.4, 2.8, 2.8);
+        doc.text(m, x + 4.4, y + 0.9);
+      });
+      doc.setLineWidth(0.2);
+    }
+  }));
+  const H = doc.internal.pageSize.getHeight();
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
+  doc.text('Uma linha por parada. Marque o motivo e escreva o tempo parado. Entregar junto com a folha do setor ao final do turno.', 12, H - 8);
+  doc.setTextColor(...PG_TEXTO);
+  return pag + 1;
+}
+
 // Fila de prioridade da Embalagem: itens da programação com saldo negativo (estoque - reserva) na última posição de estoque.
 function PG_prioridades(){
   const mapa = {};
@@ -30615,14 +30659,16 @@ const PG_VERSOES = {
   emb:     { rotulo: 'Embalagem',           arq: 'embalagem' },
   qc:      { rotulo: 'Química e Cozinha',   arq: 'quimica-cozinha' },
   resumo:  { rotulo: 'Resumo da OP',        arq: 'resumo-op' },
+  verso:   { rotulo: 'Verso - Paradas',     arq: 'verso-paradas' },
   prio:    { rotulo: 'Prioridades da Embalagem', arq: 'prioridades-embalagem' }
 };
 function PG_montar(doc, chave, pag){
-  if(chave === 'setores') PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); });
+  if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); }); pag = PG_paginaVerso(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
   if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
   if(chave === 'resumo') pag = PG_paginaResumo(doc, pag);
+  if(chave === 'verso') pag = PG_paginaVerso(doc, pag);
   if(chave === 'prio') pag = PG_paginaPrioridades(doc, pag);
   return pag;
 }
@@ -30637,6 +30683,7 @@ async function PG_exportar(chave){
   let pag = 1;
   if(chave === 'tudo'){
     PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
+    pag = PG_paginaVerso(doc, pag);
     ['emb','qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
   }else pag = PG_montar(doc, chave, pag);
   doc.deletePage(1);
