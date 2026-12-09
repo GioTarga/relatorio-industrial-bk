@@ -4754,7 +4754,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <option value="ALL">Todas as classes</option><option value="A">Classe A</option><option value="B">Classe B</option><option value="C">Classe C</option>
       </select>
       <select id="prFiltro" class="abc-filtro" style="display:none" onchange="REPOS_setFiltro(this.value)" title="Filtrar cards pelo ponto de reposição (Fábrica)">
-        <option value="ALL">Todos os produtos</option><option value="PR">Já atingiram o PR</option><option value="PRSEM">Atingiram o PR, sem OP</option>
+        <option value="ALL">Todos os produtos</option><option value="PR">Já atingiram o PR</option><option value="PRSEM">Atingiram o PR, sem OP</option><option value="OPHOJE">Em OP hoje</option>
       </select>
       <span class="vt-hint" id="vtHint">Cards ordenados por menos dias de estoque</span>
       <span class="kb-op-legend" id="opLegend" style="display:none"></span>
@@ -21231,7 +21231,11 @@ function renderKanban(items){
   const el=document.getElementById('alertKanban');if(!el)return;
   ABC_calc();
   if(ABC_filtro!=='ALL')items=items.filter(i=>ABC_classe(i)===ABC_filtro);
-  if(PR_filtro!=='ALL')items=items.filter(i=>{const r=REPOS_calc(i);return r&&r.atrasada&&(PR_filtro==='PR'||!opDoItem(i));});
+  if(PR_filtro==='OPHOJE'){
+    // Só o que está na programação/OP de hoje (expediente + plantão); se a OP guardada for de outro dia, nada entra.
+    const hojeOP=(typeof PG_hojeMais==='function')?PG_hojeMais(0):new Date().toISOString().slice(0,10);
+    items=items.filter(i=>opData&&opData.data===hojeOP&&opDoItem(i));
+  }else if(PR_filtro!=='ALL')items=items.filter(i=>{const r=REPOS_calc(i);return r&&r.atrasada&&(PR_filtro==='PR'||!opDoItem(i));});
   const cols=[['FABRICA','fab','Fábrica'],['LOJA','loja','Loja'],['CAFE','cafe','BK Café'],['CHAPECO','chap','Chapecó']]
     .filter(c=>locFilter==='ALL'||locFilter===c[0]);
   el.style.gridTemplateColumns=`repeat(${cols.length},minmax(0,1fr))`;
