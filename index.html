@@ -1235,6 +1235,7 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 /* Produto que está na Ordem de Produção: fundo azul + selo (a borda esquerda segue a cor de urgência do estoque) */
 #page-pcp-estoque .kb-card.emprod{background:#e8f1fb;border-color:#8fb4e3;box-shadow:0 0 0 1px #8fb4e3 inset}
 #page-pcp-estoque .kb-op-tag{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#1f5fa8;color:#fff;border-radius:6px;padding:3px 8px;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase}
+#page-pcp-estoque .kb-op-tag.plantao{background:#6a2c91}
 #page-pcp-estoque .kb-op-tag small{font-size:10px;font-weight:600;letter-spacing:.2px;text-transform:none;opacity:.92}
 #page-pcp-estoque .kb-col-head .kb-opc{font-size:10.5px;font-weight:700;letter-spacing:.3px;background:#1f5fa8;color:#fff;border-radius:10px;padding:1px 8px}
 #page-pcp-estoque .kb-op-legend{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:#1f5fa8}
@@ -20807,7 +20808,7 @@ function renderKanbanCard(item){
   metrics.push(`<div class="kb-m ven"><small>Venda/sem</small><span>${venda!=null?n(venda)+un:'—'}</span></div>`);
   const sub=[item.codigo?'Cód. '+opEsc(item.codigo):'',item.familia,setor&&setor!=='—'&&setor!=='SEM SETOR'?setor:''].filter(Boolean).map(t=>`<span>${t}</span>`).join('')+ABC_pill(item);
   const op=opDoItem(item);
-  const opTag=op?`<div class="kb-op-tag" title="${opEsc([op.maq,op.destino].filter(Boolean).join(' · '))}">Em produção<small>${op.qtd!=null?n(op.qtd)+' ':''}${opEsc(op.un)}${op.destino?' · '+opEsc(op.destino):''}</small></div>`:'';
+  const opTag=op?`<div class="kb-op-tag${op.turno==='PLANTAO'?' plantao':''}" title="${opEsc((op.turno==='PLANTAO'?'PLANTÃO · ':'')+[op.maq,op.destino].filter(Boolean).join(' · '))}">${op.turno==='PLANTAO'?'Plantão · em produção':'Em produção'}<small>${op.qtd!=null?n(op.qtd)+' ':''}${opEsc(op.un)}${op.destino?' · '+opEsc(op.destino):''}</small></div>`:'';
   return `<div class="kb-card ${st.cls}${op?' emprod':''} kb-click" onclick="ENVOP_abrir('${opEsc(item.codigo)}')" title="Clique para enviar este produto para a OP">
     ${opTag}
     <div class="kb-top"><div class="kb-title" title="${(item.descricao||'').replace(/"/g,'&quot;')}">${shortDesc(item.descricao||'')}</div>${dias}</div>
@@ -30327,7 +30328,7 @@ function PG_sincronizarOP(data, itens){
   if(opData && opData.data && opData.data >= hoje && opData.data < data) return;
   const un = { 'Massa':'MASSA','Carrinhos':'CARRINHO','Unid':'UNIDADE','Caixas':'CAIXA','Kg':'KG','Blocos':'BLOCOS' };
   opData = { data, arquivo: 'Programação BK360', ts: new Date().toISOString(), itens: itens.filter(r => r.codigo || r.produto).map(r => ({
-    cod: r.codigo || '', setor: r.setor, desc: r.produto, qtd: r.quantidade || 0, un: un[r.unidade] || String(r.unidade || '').toUpperCase(), maq: r.maquina || '', destino: PG_destinoFinal(r)
+    cod: r.codigo || '', setor: r.setor, desc: r.produto, qtd: r.quantidade || 0, un: un[r.unidade] || String(r.unidade || '').toUpperCase(), maq: r.maquina || '', destino: PG_destinoFinal(r), turno: r.turno === 'PLANTAO' ? 'PLANTAO' : 'NORMAL'
   })) };
   opIndexar(); opSalvar();
   if(typeof renderAlerts === 'function') try{ renderAlerts(); }catch(e){}
