@@ -29659,7 +29659,7 @@ function VND_desenhar(r){
   const un = VND_un(r.un, 'nome');
   document.getElementById('vndGrafT').textContent = r.descr;
   if(VND.chart) VND.chart.destroy();
-  // Um só gráfico: estoque DIA a DIA (posição de cada dia) e venda/entrada SEMANAIS (total da semana, em degraus), na mesma unidade.
+  // Um só gráfico: estoque DIA a DIA (linha azul) e, por semana, DUAS BARRAS lado a lado: venda (vermelha) e produção apontada (verde), na mesma unidade.
   const hEst = (VND.est[VND_TIPO_EST[r.tipo]] || {})[normCod(r.cod)] || {};
   const datasEst = Object.keys(hEst).sort();
   const primeiro = [datasEst[0], r.serie.length ? r.serie[0].semana : ''].filter(Boolean).sort()[0] || '';
@@ -29668,44 +29668,61 @@ function VND_desenhar(r){
   const dias = [];
   for(let d = ini; d <= fim && dias.length < 400; d = VND_addDias(d, 1)) dias.push(d);
   const idx = {}; dias.forEach((d, i) => { idx[d] = i; });
-  const venda = dias.map(() => null), entrada = dias.map(() => null);
-  let nSem = 0;
-  r.serie.forEach(x => {
-    let usou = false;
-    for(let k = 0; k < 7; k++){
-      const i = idx[VND_addDias(x.semana, k)];
-      if(i != null){ venda[i] = x.q; entrada[i] = x.entrada; usou = true; }
-    }
-    if(usou) nSem++;
-  });
-  // Produção apontada: total da semana (7 dias a partir da segunda), na unidade do estoque. Semana sem apontamento = 0.
+  // Produção apontada da semana (segunda a domingo), convertida para a unidade do estoque. Semana sem apontamento = 0.
   const prodCod = (VND.prod || {})[normCod(r.cod)] || {};
   const dPrim = Object.keys(prodCod).sort()[0] || '';
-  const producao = dias.map(() => null);
-  let nProd = 0, semConv = 0;
-  r.serie.forEach(x => {
-    if(!dPrim || VND_addDias(x.semana, 6) < dPrim) return;
-    let tot = 0, ok = false, tem = false;
-    for(let k = 0; k < 7; k++) (prodCod[VND_addDias(x.semana, k)] || []).forEach(pp => { tem = true; const v = VND_prodNaUnidade(r, pp); if(v == null) semConv++; else { tot += v; ok = true; } });
-    if(tem && !ok) return;
-    for(let k = 0; k < 7; k++){ const i = idx[VND_addDias(x.semana, k)]; if(i != null){ producao[i] = tot; } }
-    nProd++;
+  const sem = r.serie.map(x => {
+    let prod = null;
+    if(dPrim && VND_addDias(x.semana, 6) >= dPrim){
+      let tot = 0, ok = false, tem = false;
+      for(let k = 0; k < 7; k++) (prodCod[VND_addDias(x.semana, k)] || []).forEach(pp => { tem = true; const v = VND_prodNaUnidade(r, pp); if(v != null){ tot += v; ok = true; } });
+      if(!tem || ok) prod = tot;
+    }
+    return { semana:x.semana, venda:x.q, prod };
+  });
+  // Cada semana ocupa 7 dias: venda nos 3 primeiros, produção nos 3 seguintes (barras coladas), 1 dia de respiro.
+  const venda = dias.map(() => null), producao = dias.map(() => null), semDoDia = dias.map(() => null);
+  const meioV = new Set(), meioP = new Set();
+  let nSem = 0;
+  sem.forEach(x => {
+    let usou = false;
+    for(let k = 0; k < 7; k++){
+      const i = idx[VND_addDias(x.semana, k)]; if(i == null) continue;
+      usou = true; semDoDia[i] = x;
+      if(k <= 2){ venda[i] = x.venda; if(k === 1) meioV.add(i); }
+      else if(k <= 5 && x.prod != null){ producao[i] = x.prod; if(k === 4) meioP.add(i); }
+    }
+    if(usou) nSem++;
   });
   const temProd = producao.some(v => v != null);
   const estoque = dias.map(d => hEst[d] != null ? hEst[d] : null);
   const nEst = estoque.filter(v => v != null).length;
+  // Resposta rápida: nas últimas semanas com produção apontada, quanto da venda a produção cobriu
+  const ult = sem.filter(x => x.prod != null && idx[x.semana] != null || (x.prod != null && VND_addDias(x.semana, 6) >= ini && x.semana <= fim)).slice(-4);
+  let resumo = '';
+  if(ult.length){
+    const v = ult.reduce((a, x) => a + x.venda, 0), p = ult.reduce((a, x) => a + x.prod, 0);
+    const pct = v > 0 ? Math.round(p / v * 100) : null;
+    resumo = '<b>Últimas ' + ult.length + ' semanas: venda ' + VND_fmt(v) + ' · produção ' + VND_fmt(p) + (pct != null ? ' → a produção cobriu ' + pct + '% da venda' : '') + '</b><br>';
+  }
   const quem = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + (un ? ' · unidade: ' + un : '') + ' · ' + VND_VEREDITOS[r.ver].rotulo;
-  document.getElementById('vndGrafS').textContent = quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · estoque = posição de cada dia (' + nEst + ' dias com posição) · venda e produção apontada = total de cada semana (' + nSem + ' semanas)' + (temProd ? '' : ' · produção sem apontamento convertível para esta unidade') + ' · tracejada = média semanal de venda do ano (' + VND_fmt(r.mediaAno, 1) + ')';
+  document.getElementById('vndGrafS').innerHTML = resumo + PG_esc(quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · linha azul = estoque de cada dia (' + nEst + ' dias com posição) · barras = total da semana, venda (vermelha) ao lado da produção apontada (verde) · ' + nSem + ' semanas' + (temProd ? '' : ' · produção sem apontamento convertível para esta unidade'));
   const lab = dias.map(d => (dias.length <= 31 ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'short' }).replace('.', '') + ' ' : '') + VND_dd(d));
+  const rotulos = nSem <= 14 && typeof ChartDataLabels !== 'undefined';
+  const dl = (cor, meio) => ({ display: c => rotulos && meio.has(c.dataIndex) && c.dataset.data[c.dataIndex] != null, anchor:'end', align:'end', offset:0, color:cor, font:{ size:9, weight:'bold' }, formatter: v => VND_fmt(v) });
   VND.chart = new Chart(document.getElementById('vndCanvas'), {
-    type:'line',
+    type:'bar',
     data:{ labels:lab, datasets:[
-      { label:'Estoque (dia a dia)', data:estoque, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.10)', fill:true, tension:.2, pointRadius:dias.length <= 45 ? 3 : 0, borderWidth:2, spanGaps:true },
-      { label:'Venda da semana', data:venda, borderColor:'#7a1a14', backgroundColor:'#7a1a14', stepped:'before', pointRadius:0, borderWidth:2.5, fill:false },
-      { label:'Produção apontada da semana', data:producao, borderColor:'#2f7d52', backgroundColor:'#2f7d52', stepped:'before', pointRadius:0, borderWidth:2.5, fill:false },
-      { label:'Média do ano (venda semanal)', data:dias.map(() => r.mediaAno), borderColor:'#9e8e8e', borderDash:[6, 4], pointRadius:0, borderWidth:1.5, fill:false }
+      { type:'line', label:'Estoque (dia a dia)', data:estoque, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.10)', fill:true, tension:.2, pointRadius:dias.length <= 45 ? 3 : 0, borderWidth:2, spanGaps:true, order:0, datalabels:{ display:false } },
+      { label:'Venda da semana', data:venda, backgroundColor:'#7a1a14', borderWidth:0, grouped:false, barPercentage:1, categoryPercentage:1, order:2, datalabels:dl('#7a1a14', meioV) },
+      { label:'Produção apontada da semana', data:producao, backgroundColor:'#2f7d52', borderWidth:0, grouped:false, barPercentage:1, categoryPercentage:1, order:2, datalabels:dl('#2f7d52', meioP) }
     ] },
-    options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ datalabels:{ display:false }, legend:{ position:'bottom' } },
+    options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
+      layout:{ padding:{ top:14 } },
+      plugins:{ legend:{ position:'bottom' },
+        tooltip:{ filter: it => it.datasetIndex === 0,
+          callbacks:{ title: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; return it.length ? (VND_dd(dias[it[0].dataIndex]) + (x ? '  ·  semana de ' + VND_dd(x.semana) : '')) : ''; },
+            afterBody: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; if(!x) return []; const l = ['Venda da semana: ' + VND_fmt(x.venda)]; if(x.prod != null){ l.push('Produção da semana: ' + VND_fmt(x.prod)); if(x.venda > 0) l.push('Produção cobriu ' + Math.round(x.prod / x.venda * 100) + '% da venda'); } return l; } } } },
       scales:{ y:{ beginAtZero:true, title:{ display:true, text:'Quantidade' + (un ? ' (em ' + un + 's)' : '') } }, x:{ ticks:{ maxTicksLimit:16, autoSkip:true } } } }
   });
 }
