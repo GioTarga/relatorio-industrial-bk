@@ -20424,7 +20424,7 @@ async function FALTA_carregarMapa(){
       const q=nome=>{const e=et.find(x=>x&&x.nome===nome);return e&&Number(e.qtd)>0?Number(e.qtd):0;};
       const kg=q('Kg de massa'),pac=q('Pacotes');
       const cx=q('Caixas');
-      if(q('Carrinho')&&(cx||q('Unidades')))FALTA.cx[normCod(m.codigo)]={carrinho:q('Carrinho'),unid:q('Unidades'),caixas:cx,porMassa:q('Massas')>0,pacotes:pac};
+      if(q('Carrinho')&&(cx||q('Unidades')))FALTA.cx[normCod(m.codigo)]={carrinho:q('Carrinho'),unid:q('Unidades'),caixas:cx,porMassa:q('Massas')>0,pacotes:pac,fardos:q('Fardos')};
       if(kg&&pac)FALTA.mapa[normCod(m.codigo)]={kg,pac,bloco:q('Blocos'),tela:q('Telas'),carrinho:q('Carrinho'),unid:q('Unidades')};
     });
   }catch(e){FALTA.mapa={};}
@@ -29408,6 +29408,59 @@ const VND_FATOR_ENTRADA = 0.9;  // entrada abaixo de 90% da venda recente = prod
 const VND_MIN_SEM_ENTRADA = 2;  // semanas com estoque registrado para estimar a entrada
 // Unidade de medida do estoque/venda no CIGAM (campo "un" do estoque): é nela que a venda, a entrada e o estoque aparecem na aba.
 const VND_UNIDADES = { KG:{ curta:'kg', nome:'quilo' }, UN:{ curta:'un', nome:'unidade' }, CX:{ curta:'cx', nome:'caixa' }, PCT:{ curta:'pct', nome:'pacote' } };
+// Equivalência: a produção é apontada pelo sabor/tamanho, sem saber a embalagem. Cada grupo reúne os códigos (fardo da fábrica, unidade, pacote da loja) que compartilham a mesma produção.
+const VND_EQUIV = [
+  ['6110', '7336', '7346'],                  // mini croissant chocolate branco
+  ['9556', '7337', '7347', '6111', '9999'],  // mini croissant chocolate (ao leite / preto)
+  ['9557', '7338', '7349', '6113'],          // mini croissant goiabada
+  ['9555', '7339', '7348', '6112'],          // mini croissant frango
+  ['8022', '7341', '7350', '6114'],          // mini croissant sem recheio
+  ['107', '7342', '7333'],                   // croissant chocolate
+  ['102', '7343', '7334'],                   // croissant frango
+  ['104', '7344', '7335'],                   // croissant presunto e queijo
+  ['7221', '7345', '7200']                   // croissant sem recheio 80g
+];
+// Chave de um produto = nome sem embalagem + peso da unidade (ex.: "PAO BATATA CATUPIRY|150"): fardo/unidade da fábrica e pacote da loja caem na mesma chave.
+function VND_chaveProd(descr){
+  let t = String(descr || '').toUpperCase().replace(/\(.*?\)/g, ' ');
+  const peso = ((t.match(/(\d+(?:,\d+)?)\s*G\b/) || [])[1] || '').replace(',', '.');
+  t = t.replace(/\d+(?:[,.]\d+)?\s*(KG|G|UN|UNID|PCTS?|X)\b/g, ' ')
+       .replace(/\b(FD|CX|PCT|PCTS|C\/|UNID|UN|UNIDADES|KG|G|BK|BREAD|KING|BKING|BREADKING|SABOR)\b/g, ' ')
+       .replace(/[^A-ZÀ-Ú ]/g, ' ');
+  return t.split(/\s+/).filter(x => x && !['C', 'X', 'DE', 'P', 'COM', 'E'].includes(x)).join(' ') + '|' + peso;
+}
+// Grupos automáticos: mesma chave, com versão de loja e no máximo 1 código de fábrica (com 2 ou mais a chave é ambígua, ex.: 6H e 12H). Os grupos manuais acima têm prioridade.
+function VND_gruposAuto(){
+  if(VND._auto && VND._autoN === Object.keys(VND.desc || {}).length) return VND._auto;
+  const man = new Set(); VND_EQUIV.forEach(g => g.forEach(c => man.add(normCod(c))));
+  const por = {};
+  Object.keys(VND.desc || {}).forEach(c => {
+    if(man.has(c)) return;
+    const d = VND.desc[c], k = VND_chaveProd(d.descr);
+    if(!k.split('|')[0]) return;
+    const o = por[k] = por[k] || { F:[], L:[] };
+    if(d.est && d.est.FABRICA != null) o.F.push(c);
+    if(d.est && d.est.LOJA != null) o.L.push(c);
+  });
+  const mapa = {};
+  Object.values(por).forEach(o => { if(o.F.length === 1 && o.L.length){ const g = [...o.F, ...o.L]; g.forEach(c => { mapa[c] = g; }); } });
+  VND._auto = mapa; VND._autoN = Object.keys(VND.desc || {}).length;
+  return mapa;
+}
+function VND_grupo(cod){
+  const c = normCod(cod);
+  const g = VND_EQUIV.find(g => g.some(x => normCod(x) === c));
+  return g ? g.map(normCod) : (VND_gruposAuto()[c] || [c]);
+}
+// Produção apontada do produto + dos equivalentes (fábrica ↔ loja). A conversão para a unidade de cada produto é feita em VND_prodNaUnidade; o que não converte com segurança fica de fora.
+function VND_prodGrupo(cod){
+  const out = {};
+  VND_grupo(cod).forEach(m => {
+    const d = (VND.prod || {})[m] || {};
+    Object.keys(d).forEach(dia => d[dia].forEach(pp => { (out[dia] = out[dia] || []).push(pp); }));
+  });
+  return out;
+}
 const VND_un = (u, k) => (VND_UNIDADES[String(u || '').toUpperCase()] || {})[k] || (u ? String(u).toLowerCase() : '');
 const VND_VEREDITOS = {
   risco:    { rotulo:'Risco de faltar',      cls:'risco',    prio:0 },
@@ -29508,6 +29561,7 @@ function VND_prodNaUnidade(r, p){
   if(/^carrinho/.test(u)){
     const c = (typeof FALTA !== 'undefined' && FALTA.cx) ? FALTA.cx[normCod(r.cod)] : null;
     if(c && c.pacotes && c.carrinho && un === 'PCT') return p.q / c.carrinho * c.pacotes;
+    if(c && c.fardos && c.carrinho && un === 'KG'){ const kgf = parseFloat(((String(r.descr || '').match(/C\/\s*(\d+(?:,\d+)?)\s*KG/i) || [])[1] || '').replace(',', '.')); if(kgf > 0) return p.q / c.carrinho * c.fardos * kgf; }
     if(c && c.unid && c.carrinho && un === 'KG'){ const g = parseFloat(((String(r.descr || '').match(/(\d+(?:,\d+)?)\s*G\b/i) || [])[1] || '').replace(',', '.')); if(g > 0) return p.q / c.carrinho * c.unid * g / 1000; }
     const o = (typeof FALTA_opPorCaixa === 'function') ? FALTA_opPorCaixa({ codigo:r.cod, descricao:r.descr }, p.q, u, un) : null;
     return o ? o.q : null;
@@ -29677,7 +29731,7 @@ function VND_desenhar(r){
   for(let d = ini; d <= fim && dias.length < 400; d = VND_addDias(d, 1)) dias.push(d);
   const idx = {}; dias.forEach((d, i) => { idx[d] = i; });
   // Produção apontada da semana (segunda a domingo), convertida para a unidade do estoque. Semana sem apontamento = 0.
-  const prodCod = (VND.prod || {})[normCod(r.cod)] || {};
+  const prodCod = VND_prodGrupo(r.cod);
   const dPrim = Object.keys(prodCod).sort()[0] || '';
   // Semanas = as com venda registrada + as com produção apontada (sem venda registrada a barra vermelha fica vazia, não zero)
   const segDe = d => { const t = new Date(d + 'T12:00:00Z'); const dow = (t.getUTCDay() + 6) % 7; return VND_addDias(d, -dow); };
