@@ -4962,13 +4962,13 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <th>Curva</th>
         <th onclick="VND_ordenar('tend')">Tendência</th>
         <th onclick="VND_ordenar('vendaRec')" title="Média das 2 últimas semanas">Vende/sem</th>
-        <th onclick="VND_ordenar('entradaMed')" title="Entrada estimada no estoque, média semanal">Entra/sem</th>
+        <th onclick="VND_ordenar('entradaMed')" title="Produção apontada na semana (fábrica + loja do mesmo produto), média semanal">Produz/sem</th>
         <th onclick="VND_ordenar('cob')">Estoque cobre</th>
-        <th onclick="VND_ordenar('ajuste')" title="Quanto falta entrar por semana para cobrir a venda recente">Ajuste</th>
+        <th onclick="VND_ordenar('ajuste')" title="Quanto falta produzir por semana para cobrir a venda recente">Ajuste</th>
       </tr></thead>
       <tbody id="vndBody"></tbody>
     </table></div>
-    <div class="vnd-info vnd-nota">Como ler: todas as quantidades estão na <b>unidade</b> indicada em cada linha (quilo, unidade, caixa ou pacote), a mesma do estoque e da venda no CIGAM; o nome do produto traz a embalagem (por exemplo, fardo ou caixa com N pacotes). <b>Tendência</b> = venda média das 2 últimas semanas contra a das semanas anteriores. <b>Entra/sem</b> = entrada estimada no estoque (variação do estoque + venda), só nas semanas com foto de estoque (desde 03/11); inclui qualquer entrada, não só produção. <b>Estoque cobre</b> = estoque disponível ÷ venda recente por semana (estoque negativo conta como zero). <b>Ajuste sugerido</b> = quanto falta entrar por semana para cobrir a venda recente. Risco de faltar: cobertura abaixo de 1 semana. Aumentar produção: venda subindo 15% ou mais e (cobertura abaixo de 2 semanas ou entrada abaixo de 90% da venda). Reduzir/revisar: venda caindo 20% ou mais com mais de 4 semanas de estoque. As semanas de fim de ano têm sazonalidade: confirme antes de mudar a produção de forma permanente.</div>
+    <div class="vnd-info vnd-nota">Como ler: todas as quantidades estão na <b>unidade</b> indicada em cada linha (quilo, unidade, caixa ou pacote), a mesma do estoque e da venda no CIGAM; o nome do produto traz a embalagem (por exemplo, fardo ou caixa com N pacotes). <b>Tendência</b> = venda média das 2 últimas semanas contra a das semanas anteriores. <b>Produz/sem</b> = produção apontada nas semanas guardadas (média), convertida para a unidade da linha e somando as embalagens equivalentes de fábrica e loja; semana sem apontamento conta zero e produto sem apontamento convertível fica com traço. <b>Estoque cobre</b> = estoque disponível ÷ venda recente por semana (estoque negativo conta como zero). <b>Ajuste sugerido</b> = quanto falta produzir por semana para cobrir a venda recente. Risco de faltar: cobertura abaixo de 1 semana. Aumentar produção: venda subindo 15% ou mais e (cobertura abaixo de 2 semanas ou produção abaixo de 90% da venda). Reduzir/revisar: venda caindo 20% ou mais com mais de 4 semanas de estoque. As semanas de fim de ano têm sazonalidade: confirme antes de mudar a produção de forma permanente.</div>
   </div>
   <div id="pcpProgView">
     <div class="pg-bar no-print">
@@ -29395,7 +29395,7 @@ function PG_aba(qual){
 // ─────────────────────────────────────────────
 // PCP — CURVAS DE VENDA
 // Pergunta que a aba responde por produto: a venda está subindo e a produção está acompanhando?
-// Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) e estoque_historico (descrição, estoque e entrada estimada).
+// Fontes: venda_periodo_base (média do ano), venda_semanal_historico (semanas guardadas) estoque_historico (descrição e estoque) e producao_diaria (produção apontada).
 // ─────────────────────────────────────────────
 const VND = { ready:false, carregando:false, hist:[], base:{}, desc:{}, est:{}, rows:[], vis:[], ord:{ col:'prio', dir:1 }, sel:null, chart:null, chart2:null, modo:'sem', dia:{}, maxDia:'', minVenda:'' };
 const VND_TIPO_EST = { FAB:'FABRICA', LOJA:'LOJA' };
@@ -29404,7 +29404,7 @@ const VND_LIM_CAI = -20;        // % para considerar "caindo"
 const VND_COB_RISCO = 1;        // semanas de cobertura abaixo das quais o produto corre risco de faltar
 const VND_COB_BAIXA = 2;        // cobertura baixa: venda subindo + estoque abaixo disso = aumentar produção
 const VND_COB_FOLGA = 4;        // cobertura acima da qual, com venda caindo, vale revisar a produção
-const VND_FATOR_ENTRADA = 0.9;  // entrada abaixo de 90% da venda recente = produção não acompanha
+const VND_FATOR_ENTRADA = 0.9;  // produção apontada abaixo de 90% da venda recente = produção não acompanha
 const VND_MIN_SEM_ENTRADA = 2;  // semanas com estoque registrado para estimar a entrada
 // Unidade de medida do estoque/venda no CIGAM (campo "un" do estoque): é nela que a venda, a entrada e o estoque aparecem na aba.
 const VND_UNIDADES = { KG:{ curta:'kg', nome:'quilo' }, UN:{ curta:'un', nome:'unidade' }, CX:{ curta:'cx', nome:'caixa' }, PCT:{ curta:'pct', nome:'pacote' } };
@@ -29508,7 +29508,7 @@ async function VND_init(){
       if(pg.data.length < 1000) break;
     }
     // Apontamento da produção (producao_diaria) por produto e dia, para a curva "Produção apontada". Linhas antigas sem código entram pelo nome.
-    VND.prod = {}; VND.setor = {};
+    VND.prod = {}; VND.setor = {}; VND._pg = {};
     try{
       if(typeof FALTA_carregarMapa === 'function' && !Object.keys(FALTA.mapa).length) await FALTA_carregarMapa();
       const nrm = t => String(t || '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -29541,17 +29541,16 @@ async function VND_init(){
   VND.carregando = false;
 }
 
-// Entrada estimada na semana = estoque no começo da semana seguinte − estoque no começo desta + venda da semana.
-// O banco só guarda fotos diárias do estoque desde 03/11, então semanas anteriores ficam sem estimativa; negativo (estoque que saiu por outro motivo) vira 0.
-function VND_entrada(hEst, semana, venda){
-  if(!hEst) return null;
-  const datas = Object.keys(hEst).sort();
-  const ms = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
-  const prox = iso => new Date(ms(iso) + 7 * 864e5).toISOString().slice(0, 10);
-  const foto = (iso, lim) => datas.find(d => d >= iso && ms(d) - ms(iso) <= lim * 864e5);
-  const d0 = foto(semana, 3), d1 = foto(prox(semana), 3);
-  if(!d0 || !d1 || d0 === d1) return null;
-  return Math.max(0, hEst[d1] - hEst[d0] + venda);
+// "Entra/sem" = produção apontada na semana (segunda a domingo), convertida para a unidade do estoque/venda e somando os equivalentes fábrica ↔ loja.
+// Semana sem apontamento = 0 (depois do 1º apontamento do produto); null se o produto nunca teve apontamento ou só tem apontamento que não converte para a unidade.
+function VND_prodSemana(r, semana){
+  VND._pg = VND._pg || {};
+  const prodCod = VND._pg[r.cod] = VND._pg[r.cod] || VND_prodGrupo(r.cod);
+  const dPrim = Object.keys(prodCod).sort()[0] || '';
+  if(!dPrim || VND_addDias(semana, 6) < dPrim) return null;
+  let tot = 0, ok = false, tem = false;
+  for(let k = 0; k < 7; k++) (prodCod[VND_addDias(semana, k)] || []).forEach(pp => { tem = true; const v = VND_prodNaUnidade(r, pp); if(v != null){ tot += v; ok = true; } });
+  return (!tem || ok) ? tot : null;
 }
 
 // Produção apontada convertida para a unidade do estoque/venda. Massa usa o rendimento do Mapa (pacotes ou kg por massa); o resto só entra se a unidade já for a mesma.
@@ -29586,7 +29585,9 @@ function VND_calcular(){
     cods.delete('Material');
     cods.forEach(cod => {
       const hEst = (VND.est[VND_TIPO_EST[tipo]] || {})[normCod(cod)] || null;
-      const serie = semanas.map(s => { const q = +(s.dados || {})[cod] || 0; return { semana:s.semana, q, entrada:VND_entrada(hEst, s.semana, q) }; });
+      const dsc0 = VND.desc[normCod(cod)] || {}, un0 = dsc0.un ? (dsc0.un[VND_TIPO_EST[tipo]] || '') : '';
+      const rp = { cod, un:un0, descr:dsc0.descr || '' };
+      const serie = semanas.map(s => { const q = +(s.dados || {})[cod] || 0; return { semana:s.semana, q, entrada:VND_prodSemana(rp, s.semana) }; });
       const bTot = base && base.dados ? (+base.dados[cod] || 0) : 0;
       if(!serie.some(x => x.q > 0) && !bTot) return;
       const mediaAno = bw ? bTot / bw : 0;
@@ -29737,15 +29738,7 @@ function VND_desenhar(r){
   const segDe = d => { const t = new Date(d + 'T12:00:00Z'); const dow = (t.getUTCDay() + 6) % 7; return VND_addDias(d, -dow); };
   const mapaV = {}; r.serie.forEach(x => { mapaV[x.semana] = x.q; });
   Object.keys(prodCod).forEach(d => { const w = segDe(d); if(!(w in mapaV)) mapaV[w] = null; });
-  const sem = Object.keys(mapaV).sort().map(w => ({ semana:w, q:mapaV[w] })).map(x => {
-    let prod = null;
-    if(dPrim && VND_addDias(x.semana, 6) >= dPrim){
-      let tot = 0, ok = false, tem = false;
-      for(let k = 0; k < 7; k++) (prodCod[VND_addDias(x.semana, k)] || []).forEach(pp => { tem = true; const v = VND_prodNaUnidade(r, pp); if(v != null){ tot += v; ok = true; } });
-      if(!tem || ok) prod = tot;
-    }
-    return { semana:x.semana, venda:x.q, prod };
-  });
+  const sem = Object.keys(mapaV).sort().map(w => ({ semana:w, venda:mapaV[w], prod:VND_prodSemana(r, w) }));
   // Cada semana ocupa 7 dias: venda nos 3 primeiros, produção nos 3 seguintes (barras coladas), 1 dia de respiro.
   const venda = dias.map(() => null), producao = dias.map(() => null), semDoDia = dias.map(() => null);
   const meioV = new Set(), meioP = new Set();
