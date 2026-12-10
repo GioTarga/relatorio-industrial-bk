@@ -20414,7 +20414,7 @@ async function FALTA_dia(data){
 // Rendimento das massas (Mapa): por código guarda kg de massa e pacotes que 1 receita rende.
 // Sem o Mapa o app continua funcionando, só não calcula receitas.
 async function FALTA_carregarMapa(){
-  FALTA.mapa={};FALTA.cx={};
+  FALTA.mapa={};FALTA.cx={};FALTA.cp={};
   try{
     // a tabela só abre para usuário logado: usa o mesmo cliente do módulo Mapa
     const r=await getSupabaseClient().from('mapa_rendimentos').select('codigo,etapas');
@@ -20425,6 +20425,8 @@ async function FALTA_carregarMapa(){
       const kg=q('Kg de massa'),pac=q('Pacotes');
       const cx=q('Caixas');
       if(q('Carrinho')&&(cx||q('Unidades')))FALTA.cx[normCod(m.codigo)]={carrinho:q('Carrinho'),unid:q('Unidades'),caixas:cx,porMassa:q('Massas')>0,pacotes:pac,fardos:q('Fardos')};
+      // "Caixa de produção" (mini pastel): sem carrinho, com unidades por caixa e pacotes (ou caixas de 5 kg) por caixa de produção
+      if(!q('Carrinho')&&q('Unidades')&&(pac||cx))FALTA.cp[normCod(m.codigo)]={unid:q('Unidades'),pacotes:pac,caixas:cx};
       if(kg&&pac)FALTA.mapa[normCod(m.codigo)]={kg,pac,bloco:q('Blocos'),tela:q('Telas'),carrinho:q('Carrinho'),unid:q('Unidades')};
     });
   }catch(e){FALTA.mapa={};}
@@ -29418,7 +29420,12 @@ const VND_EQUIV = [
   ['107', '7342', '7333'],                   // croissant chocolate
   ['102', '7343', '7334'],                   // croissant frango
   ['104', '7344', '7335'],                   // croissant presunto e queijo
-  ['7221', '7345', '7200']                   // croissant sem recheio 80g
+  ['7221', '7345', '7200'],                  // croissant sem recheio 80g
+  ['8018', '7194'],                          // mini pastel forno = nata frango
+  ['8020', '7191'],                          // mini pastel forno = nata calabresa
+  ['8019', '7192'],                          // mini pastel forno = nata carne
+  ['2209207', '7193'],                       // mini pastel forno = nata chocolate
+  ['8021', '7195']                           // mini pastel forno requeijão = nata catupiry
 ];
 // Chave de um produto = nome sem embalagem + peso da unidade (ex.: "PAO BATATA CATUPIRY|150"): fardo/unidade da fábrica e pacote da loja caem na mesma chave.
 function VND_chaveProd(descr){
@@ -29557,6 +29564,14 @@ function VND_prodSemana(r, semana){
 function VND_prodNaUnidade(r, p){
   const u = String(p.un || '').toLowerCase(), un = String(r.un || '').toUpperCase();
   if(/^massa/.test(u)){ const m = (typeof FALTA_rend === 'function') ? FALTA_rend({ codigo:r.cod, un:r.un, descricao:r.descr }) : null; return m ? p.q * m.out : null; }
+  if(/^caix/.test(u)){
+    const cp = (typeof FALTA !== 'undefined' && FALTA.cp) ? FALTA.cp[normCod(r.cod)] : null;
+    if(cp){
+      if(un === 'PCT' && cp.pacotes) return p.q * cp.pacotes;
+      if(un === 'UN') return p.q * cp.unid;
+      if(un === 'KG'){ const g = parseFloat(((String(r.descr || '').match(/(\d+(?:,\d+)?)\s*G\b/i) || [])[1] || '').replace(',', '.')); if(g > 0) return p.q * cp.unid * g / 1000; }
+    }
+  }
   if(/^carrinho/.test(u)){
     const c = (typeof FALTA !== 'undefined' && FALTA.cx) ? FALTA.cx[normCod(r.cod)] : null;
     if(c && c.pacotes && c.carrinho && un === 'PCT') return p.q / c.carrinho * c.pacotes;
