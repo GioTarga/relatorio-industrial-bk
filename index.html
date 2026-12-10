@@ -30318,7 +30318,8 @@ function PG_render(){
 }
 
 
-/* ── Materiais do plano (Croissant): carrinhos, caixas brancas, massa, recheios e cobertura a partir do Mapa de rendimentos ── */
+/* ── Materiais do plano (Croissant e Giro Dia): consumo estimado a partir do Mapa de rendimentos (campo materiais) ── */
+const PG_MAT_SETORES = ['CROISSANT','GIRO DIA'];
 let PG_mat = null;
 async function PG_carregarMat(){
   if(PG_mat) return PG_mat;
@@ -30331,9 +30332,16 @@ async function PG_carregarMat(){
   return PG_mat;
 }
 function PG_matEt(m, nome){ const e = (m.etapas || []).find(x => x && x.nome === nome); return e && e.qtd != null ? Number(e.qtd) : null; }
+// Quantidade de "bases" do plano: carrinhos (croissant) ou massas (giro). Retorna null se não houver conversão.
 function PG_matCarrinhos(r, m){
   const q = Number(r.quantidade) || 0; if(!q) return 0;
   const u = histNorm(r.unidade || '');
+  const porMassa = (m.materiais || {}).por === 'massa';
+  if(porMassa){
+    if(/^mass/.test(u)) return q;
+    if(/^pac/.test(u)){ const x = PG_matEt(m, 'Pacotes'); return x ? q / x : null; }
+    return null;
+  }
   if(/^carr/.test(u)) return q;
   if(/^unid|^un$/.test(u)){ const x = PG_matEt(m, 'Unidades'); return x ? q / x : null; }
   if(/^cx|^caix/.test(u)){ const x = PG_matEt(m, 'Caixas'); return x ? q / x : null; }
@@ -30343,7 +30351,7 @@ function PG_matCarrinhos(r, m){
 }
 function PG_matF(n, d){ return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d }); }
 function PG_matCalc(rows){
-  let carrTot = 0, cxTot = 0, massaKg = 0, massas = 0;
+  let carrTot = 0, cxTot = 0, massaKg = 0, massas = 0, porMassa = false;
   const rech = {}, base = {}, cob = {}, emb = {}, sem = [];
   const linhas = rows.map(r => {
     const m = (PG_mat || {})[normCod(String(r.codigo || '').trim())];
@@ -30352,6 +30360,12 @@ function PG_matCalc(rows){
     if(c == null){ sem.push((r.produto || r.codigo) + ' (unidade ' + r.unidade + ')'); return ''; }
     const mt = m.materiais || {};
     const add = (obj, it, f) => { const k = it.nome; obj[k] = obj[k] || { q: 0, un: it.un || 'kg' }; obj[k].q += Number(it.qtd) * f; };
+    if(mt.por === 'massa'){
+      porMassa = true;
+      (mt.itens || []).forEach(it => add(base, it, c));
+      massaKg += (Number(mt.massa_kg) || 0) * c; massas += c;
+      return '<tr><td>' + PG_esc(r.codigo || '') + ' · ' + PG_esc(r.produto || '') + '</td><td style="text-align:right">' + PG_matF(c, 1) + ' massas</td><td style="text-align:right"></td><td style="text-align:right">' + PG_matF((Number(mt.massa_kg) || 0) * c, 0) + ' kg</td></tr>';
+    }
     (mt.itens || []).forEach(it => /CROISSANT/i.test(it.nome) && /\(50KG\)|MASSA/i.test(it.nome) ? null : add(rech, it, c));
     ((mt.massa_base || {}).itens || []).forEach(it => add(base, it, c));
     (((mt.cobertura || {}).itens) || []).forEach(it => add(cob, it, c));
@@ -30364,7 +30378,7 @@ function PG_matCalc(rows){
   }).join('');
   const recTot = Object.keys(rech).reduce((a, n) => a + (/^kg$/i.test(rech[n].un) ? rech[n].q : 0), 0);
   const farinha = Object.keys(base).filter(n => /FARINHA DE TRIGO/i.test(n)).map(n => base[n].q)[0] || 0;
-  return { carrTot, cxTot, massaKg, massas, rech, base, cob, emb, sem, linhas, recTot, farinha };
+  return { carrTot, cxTot, massaKg, massas, rech, base, cob, emb, sem, linhas, recTot, farinha, porMassa };
 }
 function PG_matRecNome(n){
   const t = String(n || '').toUpperCase();
@@ -30381,39 +30395,52 @@ function PG_matRecResumo(rech){
   Object.keys(rech).forEach(n => { if(/^kg$/i.test(rech[n].un)){ const k = PG_matRecNome(n); g[k] = (g[k] || 0) + rech[n].q; } });
   return Object.keys(g).map(k => PG_matF(g[k], 0) + ' kg ' + k);
 }
+function PG_matNomeCurto(n){
+  return String(n || '').replace(/\s*-\s*(SACARIA|CAIXA|CX|2KG|25KG|\(900ML\)).*$/i, '').replace(/\s*\(900ML\)/i, '').replace(/ BUNGE PRO MAC 45/i, '').replace(/ PROFISSIONAL CULINARIA/i, '').toLowerCase().replace(/^./, c => c.toUpperCase()).slice(0, 54);
+}
+// Linhas [material, previsto] da tabela "Materiais e Insumos" da folha impressa
 function PG_matItens(rows){
   if(!PG_mat || !rows.length) return null;
   const k = PG_matCalc(rows.filter(r => Number(r.quantidade) > 0));
-  if(!k.carrTot) return null;
   const f = (q, un) => PG_matF(q, q < 10 ? 2 : 1) + ' ' + (un || 'kg');
   const it = [];
+  if(k.porMassa){
+    if(!k.massas) return null;
+    it.push(['Massas programadas', PG_matF(k.massas, 1) + ' massas']);
+    it.push(['Massa total', PG_matF(k.massaKg, 0) + ' kg']);
+    Object.keys(k.base).forEach(n => it.push([PG_matNomeCurto(n), f(k.base[n].q, k.base[n].un)]));
+    return it;
+  }
+  if(!k.carrTot) return null;
   it.push(['Caixas brancas (produção)', PG_matF(k.cxTot, 0) + ' un']);
   it.push(['Massa de croissant', PG_matF(k.massaKg, 0) + ' kg (' + PG_matF(k.massas, 1) + ' massas)']);
   Object.keys(k.rech).forEach(n => it.push(['Recheio ' + PG_matRecNome(n), f(k.rech[n].q, k.rech[n].un)]));
-  Object.keys(k.cob).forEach(n => it.push([n.replace(/\s*\(PURATOS\)\s*1LT/i, '').replace(/^SUNSET GLAZE.*/i, 'Sunset Glaze (brilho)').replace(/^ÁGUA$/i, 'Água do brilho'), f(k.cob[n].q, k.cob[n].un)]));
-  Object.keys(k.base).forEach(n => it.push(['Massa: ' + n.replace(/\s*-\s*(SACARIA|CAIXA|CX|2KG|25KG).*$/i, '').replace(/ BUNGE PRO MAC 45/i, '').replace(/ PROFISSIONAL CULINARIA/i, '').toLowerCase().replace(/^./, c => c.toUpperCase()).slice(0, 54), f(k.base[n].q, k.base[n].un)]));
+  Object.keys(k.cob).forEach(n => it.push([n.replace(/^SUNSET GLAZE.*/i, 'Sunset Glaze (brilho)').replace(/^ÁGUA$/i, 'Água do brilho'), f(k.cob[n].q, k.cob[n].un)]));
+  Object.keys(k.base).forEach(n => it.push(['Massa: ' + PG_matNomeCurto(n), f(k.base[n].q, k.base[n].un)]));
   return it;
 }
-// Texto de uma linha para a faixa vermelha da folha impressa (Croissant)
-function PG_matResumoTxt(rows){
-  if(!PG_mat || !rows.length) return '';
-  const k = PG_matCalc(rows.filter(r => Number(r.quantidade) > 0));
-  if(!k.carrTot) return '';
-  return 'PLANO: ' + PG_matF(k.carrTot, 1) + ' carrinhos  ·  ' + PG_matF(k.cxTot, 0) + ' caixas brancas  ·  ' + PG_matF(k.massas, 1) + ' massas (' + PG_matF(k.massaKg, 0) + ' kg)  ·  ' + PG_matF(k.farinha, 0) + ' kg farinha  ·  ' + PG_matRecResumo(k.rech).join('  ·  ');
+function PG_matBloco(setor){
+  const rows = (PG_rows || []).filter(r => r.setor === setor && Number(r.quantidade) > 0);
+  if(!rows.length) return '';
+  const k = PG_matCalc(rows);
+  const lista = (obj, cab) => { const ks = Object.keys(obj); return ks.length ? '<h4 style="margin:12px 0 4px">' + cab + '</h4><table style="width:100%;border-collapse:collapse"><tbody>' + ks.map(n => '<tr><td>' + PG_esc(n) + '</td><td style="text-align:right;white-space:nowrap">' + PG_matF(obj[n].q, obj[n].q < 10 ? 2 : 1) + ' ' + PG_esc(obj[n].un) + '</td></tr>').join('') + '</tbody></table>' : ''; };
+  const resumo = k.porMassa
+    ? '<b>' + PG_matF(k.massas, 1) + ' massas</b><b>' + PG_matF(k.massaKg, 0) + ' kg de massa</b>'
+    : '<b>' + PG_matF(k.carrTot, 1) + ' carrinhos</b><b>' + PG_matF(k.cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(k.massas, 1) + ' massas</b><b>' + PG_matF(k.massaKg, 0) + ' kg de massa</b>' + (k.farinha ? '<b>' + PG_matF(k.farinha, 0) + ' kg de farinha (' + PG_matF(k.farinha / 25, 1) + ' sacos)</b>' : '') + PG_matRecResumo(k.rech).map(t => '<b>' + t + '</b>').join('');
+  const cab = k.porMassa ? ['Produto','Massas','','Massa'] : ['Produto','Carrinhos','Caixas','Massa'];
+  return '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · ' + PG_esc(setor) + '<span>consumo estimado pelo Mapa de rendimentos</span></div><div class="pg-tw" style="padding:10px 14px">' +
+    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px">' + resumo + '</div>' +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">' + cab[0] + '</th><th style="text-align:right">' + cab[1] + '</th><th style="text-align:right">' + cab[2] + '</th><th style="text-align:right">' + cab[3] + '</th></tr></thead><tbody>' + k.linhas + '</tbody></table>' +
+    (k.porMassa ? lista(k.base, 'Ingredientes (soma das massas)') : lista(k.rech, 'Recheios') + lista(k.cob, 'Cobertura (brilho)') + lista(k.base, 'Massa base (ingredientes)')) +
+    (k.sem.length ? '<p class="pg-hint" style="margin-top:10px">Sem cadastro de materiais ou sem conversão: ' + PG_esc(k.sem.join('; ')) + '</p>' : '') +
+    '</div></div>';
 }
 function PG_matRender(){
   const box = document.getElementById('pgMateriais'); if(!box) return;
-  const rows = (PG_rows || []).filter(r => r.setor === 'CROISSANT' && Number(r.quantidade) > 0);
-  if(!rows.length){ box.innerHTML = ''; return; }
-  if(!PG_mat){ PG_carregarMat(); box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · Croissant<span>carregando…</span></div></div>'; return; }
-  const { carrTot, cxTot, massaKg, massas, rech, base, cob, sem, linhas, recTot, farinha } = PG_matCalc(rows);
-  const lista = (obj, cab) => { const k = Object.keys(obj); return k.length ? '<h4 style="margin:12px 0 4px">' + cab + '</h4><table style="width:100%;border-collapse:collapse"><tbody>' + k.map(n => '<tr><td>' + PG_esc(n) + '</td><td style="text-align:right;white-space:nowrap">' + PG_matF(obj[n].q, obj[n].q < 10 ? 2 : 1) + ' ' + PG_esc(obj[n].un) + '</td></tr>').join('') + '</tbody></table>' : ''; };
-  box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · Croissant<span>consumo estimado pelo Mapa de rendimentos</span></div><div class="pg-tw" style="padding:10px 14px">' +
-    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px"><b>' + PG_matF(carrTot, 1) + ' carrinhos</b><b>' + PG_matF(cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(massas, 1) + ' massas</b><b>' + PG_matF(massaKg, 0) + ' kg de massa</b>' + (farinha ? '<b>' + PG_matF(farinha, 0) + ' kg de farinha (' + PG_matF(farinha / 25, 1) + ' sacos)</b>' : '') + PG_matRecResumo(rech).map(t => '<b>' + t + '</b>').join('') + '</div>' +
-    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Produto</th><th style="text-align:right">Carrinhos</th><th style="text-align:right">Caixas</th><th style="text-align:right">Massa</th></tr></thead><tbody>' + linhas + '</tbody></table>' +
-    lista(rech, 'Recheios') + lista(cob, 'Cobertura (brilho)') + lista(base, 'Massa base (ingredientes)') +
-    (sem.length ? '<p class="pg-hint" style="margin-top:10px">Sem cadastro de materiais ou sem conversão: ' + PG_esc(sem.join('; ')) + '</p>' : '') +
-    '</div></div>';
+  const tem = PG_MAT_SETORES.some(st => (PG_rows || []).some(r => r.setor === st && Number(r.quantidade) > 0));
+  if(!tem){ box.innerHTML = ''; return; }
+  if(!PG_mat){ PG_carregarMat(); box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano<span>carregando…</span></div></div>'; return; }
+  box.innerHTML = PG_MAT_SETORES.map(PG_matBloco).join('');
 }
 
 // Destino final: o que foi digitado + a divisão loja/fábrica montada a partir do "Embalar p/ loja" (não precisa escrever a quantidade)
@@ -30699,7 +30726,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   const cs = { 0:{cellWidth:20,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:38,textColor:[85,85,85],fontSize:7.2}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:9}, 4:{cellWidth:24}, 5:{cellWidth:16}, 6:{cellWidth:15,halign:'center',textColor:[136,136,136]}, 7:{cellWidth:15,halign:'center',textColor:[136,136,136]} };
   if(rec) cs[8] = { cellWidth:18 };
   doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, bodyStyles: { minCellHeight: Math.max(7, Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
-  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, setor === 'CROISSANT' ? PG_matItens(linhas) : null);
+  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null);
   PG_rodape(doc, pag);
   return pag + 1;
 }
