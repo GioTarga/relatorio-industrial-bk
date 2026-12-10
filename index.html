@@ -4931,7 +4931,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="vnd-bar no-print">
       <label for="vndTipo">Origem</label>
       <select id="vndTipo" onchange="VND_filtrar()"><option value="">Fábrica + Loja</option><option value="FAB">Fábrica</option><option value="LOJA">Loja</option></select>
-      <label for="vndFam">Família</label>
+      <label for="vndFam">Setor</label>
       <select id="vndFam" onchange="VND_filtrar()"><option value="">Todas</option></select>
       <label for="vndMin">Venda mínima/sem</label>
       <input type="number" id="vndMin" value="20" min="0" step="10" class="vnd-min" oninput="VND_filtrar()">
@@ -29455,19 +29455,20 @@ async function VND_init(){
       if(pg.data.length < 1000) break;
     }
     // Apontamento da produção (producao_diaria) por produto e dia, para a curva "Produção apontada". Linhas antigas sem código entram pelo nome.
-    VND.prod = {};
+    VND.prod = {}; VND.setor = {};
     try{
       if(typeof FALTA_carregarMapa === 'function' && !Object.keys(FALTA.mapa).length) await FALTA_carregarMapa();
       const nrm = t => String(t || '').toUpperCase().replace(/\s+/g, ' ').trim();
       const nomeCod = {};
-      const pc = await cli.from('produtos_producao').select('codigo,descricao').range(0, 4999);
-      (pc.data || []).forEach(x => { nomeCod[nrm(x.descricao)] = normCod(String(x.codigo || '').trim()); });
+      const pc = await cli.from('produtos_producao').select('codigo,descricao,setor').range(0, 4999);
+      (pc.data || []).forEach(x => { const cc = normCod(String(x.codigo || '').trim()); nomeCod[nrm(x.descricao)] = cc; if(cc && x.setor) VND.setor[cc] = String(x.setor).trim().toUpperCase(); });
       for(let ini = 0; ; ini += 1000){
-        const pg = await cli.from('producao_diaria').select('data,codigo_produto,produto,producao_real,unidade').order('data', { ascending:true }).order('id', { ascending:true }).range(ini, ini + 999);
+        const pg = await cli.from('producao_diaria').select('data,codigo_produto,produto,producao_real,unidade,setor').order('data', { ascending:true }).order('id', { ascending:true }).range(ini, ini + 999);
         if(pg.error || !pg.data || !pg.data.length) break;
         pg.data.forEach(x => {
           const c = x.codigo_produto ? normCod(String(x.codigo_produto).trim()) : (nomeCod[nrm(x.produto)] || '');
           const q = Number(String(x.producao_real).replace(',', '.'));
+          if(c && x.setor && !VND.setor[c]) VND.setor[c] = String(x.setor).trim().toUpperCase();
           if(!c || !(q >= 0)) return;
           const o = VND.prod[c] = VND.prod[c] || {};
           (o[x.data] = o[x.data] || []).push({ q, un:x.unidade });
@@ -29557,11 +29558,11 @@ function VND_calcular(){
       else if(cai && cob != null && cob > VND_COB_FOLGA) ver = 'reduzir';
       // Quanto falta entrar por semana para cobrir a venda recente (só quando a produção está abaixo da venda).
       const ajuste = entradaMed != null ? Math.max(0, vendaRec - entradaMed) : null;
-      rows.push({ tipo, cod, un, descr:dsc.descr || ('Código ' + cod), familia:dsc.familia || '', serie, mediaAno, vendaRec, tend, entradaMed, vendaMesmas, disp, zerado, cob, ver, prio:VND_VEREDITOS[ver].prio, ajuste, chave:tipo + '|' + cod });
+      rows.push({ tipo, cod, un, descr:dsc.descr || ('Código ' + cod), familia:dsc.familia || '', setor:(VND.setor || {})[normCod(cod)] || 'SEM SETOR', serie, mediaAno, vendaRec, tend, entradaMed, vendaMesmas, disp, zerado, cob, ver, prio:VND_VEREDITOS[ver].prio, ajuste, chave:tipo + '|' + cod });
     });
   });
   VND.rows = rows;
-  const fams = [...new Set(rows.map(r => r.familia).filter(Boolean))].sort();
+  const fams = [...new Set(rows.map(r => r.setor).filter(Boolean))].sort((a, b) => a === 'SEM SETOR' ? 1 : b === 'SEM SETOR' ? -1 : a.localeCompare(b, 'pt-BR'));
   const sel = document.getElementById('vndFam'), atual = sel.value;
   sel.innerHTML = '<option value="">Todas</option>' + fams.map(f => '<option value="' + PG_esc(f) + '">' + PG_esc(f) + '</option>').join('');
   sel.value = fams.includes(atual) ? atual : '';
@@ -29572,7 +29573,7 @@ function VND_filtrar(){
   const tipo = document.getElementById('vndTipo').value, fam = document.getElementById('vndFam').value;
   const min = +document.getElementById('vndMin').value || 0, ver = document.getElementById('vndVer').value;
   const q = document.getElementById('vndBusca').value.trim().toLowerCase();
-  VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.familia === fam) && Math.max(r.vendaRec, r.mediaAno) >= min
+  VND.vis = VND.rows.filter(r => (!tipo || r.tipo === tipo) && (!fam || r.setor === fam) && Math.max(r.vendaRec, r.mediaAno) >= min
     && (!q || r.descr.toLowerCase().includes(q) || r.cod.includes(q))
     && (!ver || (ver === 'acao' ? (r.ver === 'risco' || r.ver === 'aumentar') : r.ver === ver)));
   VND_render();
