@@ -29425,7 +29425,10 @@ const VND_EQUIV = [
   ['8020', '7191'],                          // mini pastel forno = nata calabresa
   ['8019', '7192'],                          // mini pastel forno = nata carne
   ['2209207', '7193'],                       // mini pastel forno = nata chocolate
-  ['8021', '7195']                           // mini pastel forno requeijão = nata catupiry
+  ['8021', '7195'],                          // mini pastel forno requeijão = nata catupiry
+  ['2209012', '7198'],                       // pastel nata filé c/ cheddar 130g (fábrica e pacote 3x130g); versão Café (6231) fica de fora
+  ['6', '7197'],                             // pastel nata carne c/ requeijão 130g (Café 6230 fora)
+  ['7', '7199']                              // pastel nata frango c/ requeijão 130g (Café 6232 fora)
 ];
 // Chave de um produto = nome sem embalagem + peso da unidade (ex.: "PAO BATATA CATUPIRY|150"): fardo/unidade da fábrica e pacote da loja caem na mesma chave.
 function VND_chaveProd(descr){
@@ -29563,7 +29566,13 @@ function VND_prodSemana(r, semana){
 // Produção apontada convertida para a unidade do estoque/venda. Massa usa o rendimento do Mapa (pacotes ou kg por massa); o resto só entra se a unidade já for a mesma.
 function VND_prodNaUnidade(r, p){
   const u = String(p.un || '').toLowerCase(), un = String(r.un || '').toUpperCase();
-  if(/^massa/.test(u)){ const m = (typeof FALTA_rend === 'function') ? FALTA_rend({ codigo:r.cod, un:r.un, descricao:r.descr }) : null; return m ? p.q * m.out : null; }
+  if(/^massa/.test(u)){
+    const m = (typeof FALTA_rend === 'function') ? FALTA_rend({ codigo:r.cod, un:r.un, descricao:r.descr }) : null;
+    if(m) return p.q * m.out;
+    // pré-assados: o Mapa guarda caixas por massa (1 massa = 3 carrinhos = 24 caixas); converte em pacotes pelo "CX C/10" do nome
+    const o = (typeof FALTA_opPorCaixa === 'function') ? FALTA_opPorCaixa({ codigo:r.cod, descricao:r.descr }, p.q, u, un) : null;
+    return o ? o.q : null;
+  }
   if(/^caix/.test(u)){
     const cp = (typeof FALTA !== 'undefined' && FALTA.cp) ? FALTA.cp[normCod(r.cod)] : null;
     if(cp){
@@ -29582,6 +29591,7 @@ function VND_prodNaUnidade(r, p){
   }
   if(/^kg/.test(u) && un === 'KG') return p.q;
   if(/^unid/.test(u) && un === 'UN') return p.q;
+  if(/^unid/.test(u) && un === 'PCT'){ const n = parseInt(((String(r.descr || '').match(/(\d+)\s*X\s*\d+(?:,\d+)?\s*G\b/i) || [])[1]) || '0', 10); if(n > 1) return p.q / n; }
   if(/^caix/.test(u) && un === 'CX') return p.q;
   return null;
 }
