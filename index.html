@@ -29719,17 +29719,19 @@ function VND_desenhar(r){
   const quem = (r.tipo === 'FAB' ? 'Fábrica' : 'Loja') + ' · código ' + r.cod + (un ? ' · unidade: ' + un : '') + ' · ' + VND_VEREDITOS[r.ver].rotulo;
   document.getElementById('vndGrafS').innerHTML = resumo + PG_esc(quem + ' · ' + VND_dd(ini) + ' a ' + VND_dd(fim) + ' · linha azul = estoque de cada dia (' + nEst + ' dias com posição) · barras = total da semana, venda (vermelha) ao lado da produção apontada (verde) · ' + nSem + ' semanas' + (temProd ? '' : ' · produção sem apontamento convertível para esta unidade'));
   const lab = dias.map(d => (dias.length <= 31 ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'short' }).replace('.', '') + ' ' : '') + VND_dd(d));
-  const rotulos = nSem <= 14 && typeof ChartDataLabels !== 'undefined';
-  const dl = (cor, meio) => ({ display: c => rotulos && meio.has(c.dataIndex) && c.dataset.data[c.dataIndex] != null, anchor:'end', align:'end', offset:0, color:cor, font:{ size:9, weight:'bold' }, formatter: v => VND_fmt(v) });
+  const rotulos = typeof ChartDataLabels !== 'undefined';
+  const unc = VND_un(r.un, 'curta');
+  const dl = (cor, meio) => ({ display: c => rotulos && meio.has(c.dataIndex) && c.dataset.data[c.dataIndex] != null, anchor:'end', align:'end', offset:0, color:cor, clip:false, font:{ size:11, weight:'bold' }, formatter: v => VND_fmt(v) + (unc ? ' ' + unc : '') });
   VND.chart = new Chart(document.getElementById('vndCanvas'), {
     type:'bar',
+    plugins: window.ChartDataLabels ? [window.ChartDataLabels] : [],
     data:{ labels:lab, datasets:[
       { type:'line', label:'Estoque (dia a dia)', data:estoque, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.10)', fill:true, tension:.2, pointRadius:dias.length <= 45 ? 3 : 0, borderWidth:2, spanGaps:true, order:0, datalabels:{ display:false } },
       { label:'Venda da semana', data:venda, backgroundColor:'#7a1a14', borderWidth:0, grouped:false, barPercentage:1, categoryPercentage:1, order:2, datalabels:dl('#7a1a14', meioV) },
       { label:'Produção apontada da semana', data:producao, backgroundColor:'#2f7d52', borderWidth:0, grouped:false, barPercentage:1, categoryPercentage:1, order:2, datalabels:dl('#2f7d52', meioP) }
     ] },
     options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
-      layout:{ padding:{ top:14 } },
+      layout:{ padding:{ top:22 } },
       plugins:{ legend:{ position:'bottom' },
         tooltip:{ filter: it => it.datasetIndex === 0,
           callbacks:{ title: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; return it.length ? (VND_dd(dias[it[0].dataIndex]) + (x ? '  ·  semana de ' + VND_dd(x.semana) : '')) : ''; },
