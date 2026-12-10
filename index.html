@@ -5008,6 +5008,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <p class="pg-hint no-print">Ao salvar, a programação de hoje em diante vira a OP do sistema (cards e alertas do PCP), sem importar planilha. O Bate Pão sai do Giro Dia, usando o destino de cada item.</p>
     <datalist id="pgDatalist"></datalist>
     <div id="pgSetores"></div>
+    <div id="pgMateriais"></div>
   </div>
 </div>
 
@@ -29814,6 +29815,7 @@ function VND_desenhar(r){
 }
 
 async function PG_init(){
+  try{ PG_carregarMat(); }catch(e){}
   PG_ready = true;
   document.getElementById('pgData').value = PG_hojeMais(1);
   try{
@@ -30312,6 +30314,66 @@ function PG_render(){
       '<button class="pg-add" onclick="PG_add(\'' + setor + '\')">+ Adicionar produto' + (setor === 'SALGADO' ? ' sem linha' : '') + '</button></div>';
   }).join('');
   PG_atualizaTempos();
+  PG_matRender();
+}
+
+
+/* ── Materiais do plano (Croissant): carrinhos, caixas brancas, massa, recheios e cobertura a partir do Mapa de rendimentos ── */
+let PG_mat = null;
+async function PG_carregarMat(){
+  if(PG_mat) return PG_mat;
+  PG_mat = {};
+  try{
+    const { data } = await getSupabaseClient().from('mapa_rendimentos').select('codigo,produto,etapas,materiais').not('materiais','is',null);
+    (data || []).forEach(m => { PG_mat[normCod(String(m.codigo || '').trim())] = m; });
+  }catch(e){ PG_mat = {}; }
+  PG_matRender();
+  return PG_mat;
+}
+function PG_matEt(m, nome){ const e = (m.etapas || []).find(x => x && x.nome === nome); return e && e.qtd != null ? Number(e.qtd) : null; }
+function PG_matCarrinhos(r, m){
+  const q = Number(r.quantidade) || 0; if(!q) return 0;
+  const u = histNorm(r.unidade || '');
+  if(/^carr/.test(u)) return q;
+  if(/^unid|^un$/.test(u)){ const x = PG_matEt(m, 'Unidades'); return x ? q / x : null; }
+  if(/^cx|^caix/.test(u)){ const x = PG_matEt(m, 'Caixas'); return x ? q / x : null; }
+  if(/^pac/.test(u)){ const x = PG_matEt(m, 'Pacotes'); return x ? q / x : null; }
+  if(/^fard/.test(u)){ const x = PG_matEt(m, 'Fardos'); return x ? q / x : null; }
+  return null;
+}
+function PG_matF(n, d){ return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d }); }
+function PG_matRender(){
+  const box = document.getElementById('pgMateriais'); if(!box) return;
+  const rows = (PG_rows || []).filter(r => r.setor === 'CROISSANT' && Number(r.quantidade) > 0);
+  if(!rows.length){ box.innerHTML = ''; return; }
+  if(!PG_mat){ PG_carregarMat(); box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · Croissant<span>carregando…</span></div></div>'; return; }
+  let carrTot = 0, cxTot = 0, massaKg = 0, massas = 0;
+  const rech = {}, base = {}, cob = {}, emb = {}, sem = [];
+  const linhas = rows.map(r => {
+    const m = PG_mat[normCod(String(r.codigo || '').trim())];
+    if(!m){ sem.push(r.produto || r.codigo); return ''; }
+    const c = PG_matCarrinhos(r, m);
+    if(c == null){ sem.push((r.produto || r.codigo) + ' (unidade ' + r.unidade + ')'); return ''; }
+    const mt = m.materiais || {};
+    const add = (obj, it, f) => { const k = it.nome; obj[k] = obj[k] || { q: 0, un: it.un || 'kg' }; obj[k].q += Number(it.qtd) * f; };
+    (mt.itens || []).forEach(it => /CROISSANT/i.test(it.nome) && /\(50KG\)|MASSA/i.test(it.nome) ? null : add(rech, it, c));
+    ((mt.massa_base || {}).itens || []).forEach(it => add(base, it, c));
+    (((mt.cobertura || {}).itens) || []).forEach(it => add(cob, it, c));
+    (mt.embalagens || []).forEach(it => add(emb, it, c));
+    const mk = Number((mt.massa_base || {}).massa_kg) || 0, mp = Number((mt.massa_base || {}).massas_por_carrinho) || 0;
+    massaKg += mk * c; massas += mp * c;
+    const cx = (mt.embalagens || []).filter(e => /caixa branca/i.test(e.nome)).reduce((a, e) => a + Number(e.qtd), 0) * c;
+    carrTot += c; cxTot += cx;
+    return '<tr><td>' + PG_esc(r.codigo || '') + ' · ' + PG_esc(r.produto || '') + '</td><td style="text-align:right">' + PG_matF(c, 1) + '</td><td style="text-align:right">' + PG_matF(cx, 0) + '</td><td style="text-align:right">' + PG_matF(mk * c, 0) + ' kg</td></tr>';
+  }).join('');
+  const lista = (obj, cab) => { const k = Object.keys(obj); return k.length ? '<h4 style="margin:12px 0 4px">' + cab + '</h4><table style="width:100%;border-collapse:collapse"><tbody>' + k.map(n => '<tr><td>' + PG_esc(n) + '</td><td style="text-align:right;white-space:nowrap">' + PG_matF(obj[n].q, obj[n].q < 10 ? 2 : 1) + ' ' + PG_esc(obj[n].un) + '</td></tr>').join('') + '</tbody></table>' : ''; };
+  const farinha = Object.keys(base).filter(n => /FARINHA DE TRIGO/i.test(n)).map(n => base[n].q)[0] || 0;
+  box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · Croissant<span>consumo estimado pelo Mapa de rendimentos</span></div><div class="pg-tw" style="padding:10px 14px">' +
+    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px"><b>' + PG_matF(carrTot, 1) + ' carrinhos</b><b>' + PG_matF(cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(massas, 1) + ' massas</b><b>' + PG_matF(massaKg, 0) + ' kg de massa</b>' + (farinha ? '<b>' + PG_matF(farinha, 0) + ' kg de farinha (' + PG_matF(farinha / 25, 1) + ' sacos)</b>' : '') + '</div>' +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Produto</th><th style="text-align:right">Carrinhos</th><th style="text-align:right">Caixas</th><th style="text-align:right">Massa</th></tr></thead><tbody>' + linhas + '</tbody></table>' +
+    lista(rech, 'Recheios') + lista(cob, 'Cobertura (brilho)') + lista(base, 'Massa base (ingredientes)') +
+    (sem.length ? '<p class="pg-hint" style="margin-top:10px">Sem cadastro de materiais ou sem conversão: ' + PG_esc(sem.join('; ')) + '</p>' : '') +
+    '</div></div>';
 }
 
 // Destino final: o que foi digitado + a divisão loja/fábrica montada a partir do "Embalar p/ loja" (não precisa escrever a quantidade)
@@ -30377,7 +30439,7 @@ function PG_setLoja(i, v, k){
 function PG_set(i, campo, valor){
   PG_rows[i][campo] = valor; PG_marcarSujo();
   if(campo === 'maquina' || campo === 'unidade'){ const m = document.getElementById('pgMaq' + i); if(m) m.innerHTML = PG_maqInfoHtml(PG_rows[i]); if(campo === 'maquina') PG_atualizaTempos(); }
-  if(campo === 'quantidade' || campo === 'unidade'){ PG_atualizaProj(i); PG_atualizaTempos(); }
+  if(campo === 'quantidade' || campo === 'unidade'){ PG_atualizaProj(i); PG_atualizaTempos(); PG_matRender(); }
 }
 function PG_add(setor, maquina){
   const ordem = PG_rows.filter(r => r.setor === setor).length;
