@@ -30319,7 +30319,8 @@ function PG_render(){
 
 
 /* ── Materiais do plano (Croissant e Giro Dia): consumo estimado a partir do Mapa de rendimentos (campo materiais) ── */
-const PG_MAT_SETORES = ['CROISSANT','GIRO DIA'];
+const PG_MAT_SETORES = ['CROISSANT','PÃO BATATA','GIRO DIA'];
+function PG_matEmbNome(n){ return String(n || '').replace(/\s*\(.*\)/, ''); }
 let PG_mat = null;
 async function PG_carregarMat(){
   if(PG_mat) return PG_mat;
@@ -30372,7 +30373,7 @@ function PG_matCalc(rows){
     (mt.embalagens || []).forEach(it => add(emb, it, c));
     const mk = Number((mt.massa_base || {}).massa_kg) || 0, mp = Number((mt.massa_base || {}).massas_por_carrinho) || 0;
     massaKg += mk * c; massas += mp * c;
-    const cx = (mt.embalagens || []).filter(e => /caixa branca/i.test(e.nome)).reduce((a, e) => a + Number(e.qtd), 0) * c;
+    const cx = (mt.embalagens || []).filter(e => /caixa branca|tela/i.test(e.nome)).reduce((a, e) => a + Number(e.qtd), 0) * c;
     carrTot += c; cxTot += cx;
     return '<tr><td>' + PG_esc(r.codigo || '') + ' · ' + PG_esc(r.produto || '') + '</td><td style="text-align:right">' + PG_matF(c, 1) + '</td><td style="text-align:right">' + PG_matF(cx, 0) + '</td><td style="text-align:right">' + PG_matF(mk * c, 0) + ' kg</td></tr>';
   }).join('');
@@ -30388,6 +30389,9 @@ function PG_matRecNome(n){
   if(/GOIABADA/.test(t)) return 'Goiabada';
   if(/APRESUNTADO|PRESUNTO/.test(t)) return 'Pres/Quei';
   if(/FRANGO/.test(t)) return 'Frango';
+  if(/CATUPIRY/.test(t)) return 'Catupiry';
+  if(/REQUEIJ/.test(t)) return 'Requeijão';
+  if(/CALABRESA/.test(t)) return 'Calabresa';
   return String(n || '').replace(/^RECHEIO( DE)? /i, '').slice(0, 24);
 }
 function PG_matRecResumo(rech){
@@ -30412,8 +30416,8 @@ function PG_matItens(rows){
     return it;
   }
   if(!k.carrTot) return null;
-  it.push(['Caixas brancas (produção)', PG_matF(k.cxTot, 0) + ' un']);
-  it.push(['Massa de croissant', PG_matF(k.massaKg, 0) + ' kg (' + PG_matF(k.massas, 1) + ' massas)']);
+  Object.keys(k.emb).forEach(n => it.push([PG_matEmbNome(n), PG_matF(k.emb[n].q, 0) + ' un']));
+  it.push([(rows[0] && rows[0].setor === 'CROISSANT') ? 'Massa de croissant' : 'Massa de pão de batata', PG_matF(k.massaKg, 0) + ' kg (' + PG_matF(k.massas, 1) + ' massas)']);
   Object.keys(k.rech).forEach(n => it.push(['Recheio ' + PG_matRecNome(n), f(k.rech[n].q, k.rech[n].un)]));
   Object.keys(k.cob).forEach(n => it.push([n.replace(/^SUNSET GLAZE.*/i, 'Sunset Glaze (brilho)').replace(/^ÁGUA$/i, 'Água do brilho'), f(k.cob[n].q, k.cob[n].un)]));
   Object.keys(k.base).forEach(n => it.push(['Massa: ' + PG_matNomeCurto(n), f(k.base[n].q, k.base[n].un)]));
@@ -30428,8 +30432,8 @@ function PG_matBloco(setor){
   const lista = (obj, cab) => { const ks = Object.keys(obj); return ks.length ? '<h4 style="margin:12px 0 4px">' + cab + '</h4><table style="width:100%;border-collapse:collapse"><tbody>' + ks.map(n => '<tr><td>' + PG_esc(n) + '</td><td style="text-align:right;white-space:nowrap">' + PG_matF(obj[n].q, obj[n].q < 10 ? 2 : 1) + ' ' + PG_esc(obj[n].un) + '</td></tr>').join('') + '</tbody></table>' : ''; };
   const resumo = k.porMassa
     ? '<b>' + PG_matF(k.massas, 1) + ' massas</b><b>' + PG_matF(k.massaKg, 0) + ' kg de massa</b>'
-    : '<b>' + PG_matF(k.carrTot, 1) + ' carrinhos</b><b>' + PG_matF(k.cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(k.massas, 1) + ' massas</b><b>' + PG_matF(k.massaKg, 0) + ' kg de massa</b>' + (k.farinha ? '<b>' + PG_matF(k.farinha, 0) + ' kg de farinha (' + PG_matF(k.farinha / 25, 1) + ' sacos)</b>' : '') + PG_matRecResumo(k.rech).map(t => '<b>' + t + '</b>').join('');
-  const cab = k.porMassa ? ['Produto','Massas','','Massa'] : ['Produto','Carrinhos','Caixas','Massa'];
+    : '<b>' + PG_matF(k.carrTot, 1) + ' carrinhos</b>' + Object.keys(k.emb).map(n => '<b>' + PG_matF(k.emb[n].q, 0) + ' ' + PG_esc(PG_matEmbNome(n).toLowerCase()) + '</b>').join('') + '<b>' + PG_matF(k.massas, 1) + ' massas</b><b>' + PG_matF(k.massaKg, 0) + ' kg de massa</b>' + (k.farinha ? '<b>' + PG_matF(k.farinha, 0) + ' kg de farinha (' + PG_matF(k.farinha / 25, 1) + ' sacos)</b>' : '') + PG_matRecResumo(k.rech).map(t => '<b>' + t + '</b>').join('');
+  const cab = k.porMassa ? ['Produto','Massas','','Massa'] : ['Produto','Carrinhos','Caixas/telas','Massa'];
   return '<div class="pg-setor"><div class="pg-setor-h" style="cursor:pointer" onclick="PG_matToggle(\'' + setor + '\')">Materiais do plano · ' + PG_esc(setor) + '<span>consumo estimado pelo Mapa de rendimentos &nbsp;<b>' + (PG_matFechado[setor] ? '▸ expandir' : '▾ recolher') + '</b></span></div><div class="pg-tw" style="padding:10px 14px">' +
     '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px">' + resumo + '</div>' +
     (PG_matFechado[setor] ? '' : '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">' + cab[0] + '</th><th style="text-align:right">' + cab[1] + '</th><th style="text-align:right">' + cab[2] + '</th><th style="text-align:right">' + cab[3] + '</th></tr></thead><tbody>' + k.linhas + '</tbody></table>' +
