@@ -20424,7 +20424,7 @@ async function FALTA_carregarMapa(){
       const q=nome=>{const e=et.find(x=>x&&x.nome===nome);return e&&Number(e.qtd)>0?Number(e.qtd):0;};
       const kg=q('Kg de massa'),pac=q('Pacotes');
       const cx=q('Caixas');
-      if(q('Carrinho')&&(cx||q('Unidades')))FALTA.cx[normCod(m.codigo)]={carrinho:q('Carrinho'),unid:q('Unidades'),caixas:cx,porMassa:q('Massas')>0};
+      if(q('Carrinho')&&(cx||q('Unidades')))FALTA.cx[normCod(m.codigo)]={carrinho:q('Carrinho'),unid:q('Unidades'),caixas:cx,porMassa:q('Massas')>0,pacotes:pac};
       if(kg&&pac)FALTA.mapa[normCod(m.codigo)]={kg,pac,bloco:q('Blocos'),tela:q('Telas'),carrinho:q('Carrinho'),unid:q('Unidades')};
     });
   }catch(e){FALTA.mapa={};}
@@ -29504,6 +29504,13 @@ function VND_entrada(hEst, semana, venda){
 function VND_prodNaUnidade(r, p){
   const u = String(p.un || '').toLowerCase(), un = String(r.un || '').toUpperCase();
   if(/^massa/.test(u)){ const m = (typeof FALTA_rend === 'function') ? FALTA_rend({ codigo:r.cod, un:r.un, descricao:r.descr }) : null; return m ? p.q * m.out : null; }
+  if(/^carrinho/.test(u)){
+    const c = (typeof FALTA !== 'undefined' && FALTA.cx) ? FALTA.cx[normCod(r.cod)] : null;
+    if(c && c.pacotes && c.carrinho && un === 'PCT') return p.q / c.carrinho * c.pacotes;
+    if(c && c.unid && c.carrinho && un === 'KG'){ const g = parseFloat(((String(r.descr || '').match(/(\d+(?:,\d+)?)\s*G\b/i) || [])[1] || '').replace(',', '.')); if(g > 0) return p.q / c.carrinho * c.unid * g / 1000; }
+    const o = (typeof FALTA_opPorCaixa === 'function') ? FALTA_opPorCaixa({ codigo:r.cod, descricao:r.descr }, p.q, u, un) : null;
+    return o ? o.q : null;
+  }
   if(/^kg/.test(u) && un === 'KG') return p.q;
   if(/^unid/.test(u) && un === 'UN') return p.q;
   if(/^caix/.test(u) && un === 'CX') return p.q;
@@ -29671,7 +29678,11 @@ function VND_desenhar(r){
   // Produção apontada da semana (segunda a domingo), convertida para a unidade do estoque. Semana sem apontamento = 0.
   const prodCod = (VND.prod || {})[normCod(r.cod)] || {};
   const dPrim = Object.keys(prodCod).sort()[0] || '';
-  const sem = r.serie.map(x => {
+  // Semanas = as com venda registrada + as com produção apontada (sem venda registrada a barra vermelha fica vazia, não zero)
+  const segDe = d => { const t = new Date(d + 'T12:00:00Z'); const dow = (t.getUTCDay() + 6) % 7; return VND_addDias(d, -dow); };
+  const mapaV = {}; r.serie.forEach(x => { mapaV[x.semana] = x.q; });
+  Object.keys(prodCod).forEach(d => { const w = segDe(d); if(!(w in mapaV)) mapaV[w] = null; });
+  const sem = Object.keys(mapaV).sort().map(w => ({ semana:w, q:mapaV[w] })).map(x => {
     let prod = null;
     if(dPrim && VND_addDias(x.semana, 6) >= dPrim){
       let tot = 0, ok = false, tem = false;
@@ -29698,7 +29709,7 @@ function VND_desenhar(r){
   const estoque = dias.map(d => hEst[d] != null ? hEst[d] : null);
   const nEst = estoque.filter(v => v != null).length;
   // Resposta rápida: nas últimas semanas com produção apontada, quanto da venda a produção cobriu
-  const ult = sem.filter(x => x.prod != null && idx[x.semana] != null || (x.prod != null && VND_addDias(x.semana, 6) >= ini && x.semana <= fim)).slice(-4);
+  const ult = sem.filter(x => x.prod != null && x.venda != null && VND_addDias(x.semana, 6) >= ini && x.semana <= fim).slice(-4);
   let resumo = '';
   if(ult.length){
     const v = ult.reduce((a, x) => a + x.venda, 0), p = ult.reduce((a, x) => a + x.prod, 0);
@@ -29722,7 +29733,7 @@ function VND_desenhar(r){
       plugins:{ legend:{ position:'bottom' },
         tooltip:{ filter: it => it.datasetIndex === 0,
           callbacks:{ title: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; return it.length ? (VND_dd(dias[it[0].dataIndex]) + (x ? '  ·  semana de ' + VND_dd(x.semana) : '')) : ''; },
-            afterBody: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; if(!x) return []; const l = ['Venda da semana: ' + VND_fmt(x.venda)]; if(x.prod != null){ l.push('Produção da semana: ' + VND_fmt(x.prod)); if(x.venda > 0) l.push('Produção cobriu ' + Math.round(x.prod / x.venda * 100) + '% da venda'); } return l; } } } },
+            afterBody: it => { const x = it.length ? semDoDia[it[0].dataIndex] : null; if(!x) return []; const l = [x.venda != null ? 'Venda da semana: ' + VND_fmt(x.venda) : 'Venda da semana: sem registro']; if(x.prod != null){ l.push('Produção da semana: ' + VND_fmt(x.prod)); if(x.venda > 0) l.push('Produção cobriu ' + Math.round(x.prod / x.venda * 100) + '% da venda'); } return l; } } } },
       scales:{ y:{ beginAtZero:true, title:{ display:true, text:'Quantidade' + (un ? ' (em ' + un + 's)' : '') } }, x:{ ticks:{ maxTicksLimit:16, autoSkip:true } } } }
   });
 }
