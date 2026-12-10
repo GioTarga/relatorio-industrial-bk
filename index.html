@@ -30366,12 +30366,27 @@ function PG_matCalc(rows){
   const farinha = Object.keys(base).filter(n => /FARINHA DE TRIGO/i.test(n)).map(n => base[n].q)[0] || 0;
   return { carrTot, cxTot, massaKg, massas, rech, base, cob, emb, sem, linhas, recTot, farinha };
 }
+function PG_matRecNome(n){
+  const t = String(n || '').toUpperCase();
+  if(/CHOCOLATE BRANCO/.test(t)) return 'Chocolate BCO';
+  if(/CHOCOLATE AO LEITE/.test(t)) return 'Chocolate ao Leite';
+  if(/CHOCOLATE/.test(t)) return 'Chocolate';
+  if(/GOIABADA/.test(t)) return 'Goiabada';
+  if(/APRESUNTADO|PRESUNTO/.test(t)) return 'Pres/Quei';
+  if(/FRANGO/.test(t)) return 'Frango';
+  return String(n || '').replace(/^RECHEIO( DE)? /i, '').slice(0, 24);
+}
+function PG_matRecResumo(rech){
+  const g = {};
+  Object.keys(rech).forEach(n => { if(/^kg$/i.test(rech[n].un)){ const k = PG_matRecNome(n); g[k] = (g[k] || 0) + rech[n].q; } });
+  return Object.keys(g).map(k => PG_matF(g[k], 0) + ' kg ' + k);
+}
 // Texto de uma linha para a faixa vermelha da folha impressa (Croissant)
 function PG_matResumoTxt(rows){
   if(!PG_mat || !rows.length) return '';
   const k = PG_matCalc(rows.filter(r => Number(r.quantidade) > 0));
   if(!k.carrTot) return '';
-  return 'PLANO: ' + PG_matF(k.carrTot, 1) + ' carrinhos  ·  ' + PG_matF(k.cxTot, 0) + ' caixas brancas  ·  ' + PG_matF(k.massas, 1) + ' massas (' + PG_matF(k.massaKg, 0) + ' kg)  ·  ' + PG_matF(k.farinha, 0) + ' kg farinha  ·  ' + PG_matF(k.recTot, 0) + ' kg recheio';
+  return 'PLANO: ' + PG_matF(k.carrTot, 1) + ' carrinhos  ·  ' + PG_matF(k.cxTot, 0) + ' caixas brancas  ·  ' + PG_matF(k.massas, 1) + ' massas (' + PG_matF(k.massaKg, 0) + ' kg)  ·  ' + PG_matF(k.farinha, 0) + ' kg farinha  ·  ' + PG_matRecResumo(k.rech).join('  ·  ');
 }
 function PG_matRender(){
   const box = document.getElementById('pgMateriais'); if(!box) return;
@@ -30381,7 +30396,7 @@ function PG_matRender(){
   const { carrTot, cxTot, massaKg, massas, rech, base, cob, sem, linhas, recTot, farinha } = PG_matCalc(rows);
   const lista = (obj, cab) => { const k = Object.keys(obj); return k.length ? '<h4 style="margin:12px 0 4px">' + cab + '</h4><table style="width:100%;border-collapse:collapse"><tbody>' + k.map(n => '<tr><td>' + PG_esc(n) + '</td><td style="text-align:right;white-space:nowrap">' + PG_matF(obj[n].q, obj[n].q < 10 ? 2 : 1) + ' ' + PG_esc(obj[n].un) + '</td></tr>').join('') + '</tbody></table>' : ''; };
   box.innerHTML = '<div class="pg-setor"><div class="pg-setor-h">Materiais do plano · Croissant<span>consumo estimado pelo Mapa de rendimentos</span></div><div class="pg-tw" style="padding:10px 14px">' +
-    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px"><b>' + PG_matF(carrTot, 1) + ' carrinhos</b><b>' + PG_matF(cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(massas, 1) + ' massas</b><b>' + PG_matF(massaKg, 0) + ' kg de massa</b>' + (farinha ? '<b>' + PG_matF(farinha, 0) + ' kg de farinha (' + PG_matF(farinha / 25, 1) + ' sacos)</b>' : '') + (recTot ? '<b>' + PG_matF(recTot, 0) + ' kg de recheio</b>' : '') + '</div>' +
+    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:8px"><b>' + PG_matF(carrTot, 1) + ' carrinhos</b><b>' + PG_matF(cxTot, 0) + ' caixas brancas</b><b>' + PG_matF(massas, 1) + ' massas</b><b>' + PG_matF(massaKg, 0) + ' kg de massa</b>' + (farinha ? '<b>' + PG_matF(farinha, 0) + ' kg de farinha (' + PG_matF(farinha / 25, 1) + ' sacos)</b>' : '') + PG_matRecResumo(rech).map(t => '<b>' + t + '</b>').join('') + '</div>' +
     '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Produto</th><th style="text-align:right">Carrinhos</th><th style="text-align:right">Caixas</th><th style="text-align:right">Massa</th></tr></thead><tbody>' + linhas + '</tbody></table>' +
     lista(rech, 'Recheios') + lista(cob, 'Cobertura (brilho)') + lista(base, 'Massa base (ingredientes)') +
     (sem.length ? '<p class="pg-hint" style="margin-top:10px">Sem cadastro de materiais ou sem conversão: ' + PG_esc(sem.join('; ')) + '</p>' : '') +
