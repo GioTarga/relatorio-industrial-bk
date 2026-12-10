@@ -30381,6 +30381,19 @@ function PG_matRecResumo(rech){
   Object.keys(rech).forEach(n => { if(/^kg$/i.test(rech[n].un)){ const k = PG_matRecNome(n); g[k] = (g[k] || 0) + rech[n].q; } });
   return Object.keys(g).map(k => PG_matF(g[k], 0) + ' kg ' + k);
 }
+function PG_matItens(rows){
+  if(!PG_mat || !rows.length) return null;
+  const k = PG_matCalc(rows.filter(r => Number(r.quantidade) > 0));
+  if(!k.carrTot) return null;
+  const f = (q, un) => PG_matF(q, q < 10 ? 2 : 1) + ' ' + (un || 'kg');
+  const it = [];
+  it.push(['Caixas brancas (produção)', PG_matF(k.cxTot, 0) + ' un']);
+  it.push(['Massa de croissant', PG_matF(k.massaKg, 0) + ' kg (' + PG_matF(k.massas, 1) + ' massas)']);
+  Object.keys(k.rech).forEach(n => it.push(['Recheio ' + PG_matRecNome(n), f(k.rech[n].q, k.rech[n].un)]));
+  Object.keys(k.cob).forEach(n => it.push([n.replace(/\s*\(PURATOS\)\s*1LT/i, '').replace(/^SUNSET GLAZE.*/i, 'Sunset Glaze (brilho)').replace(/^ÁGUA$/i, 'Água do brilho'), f(k.cob[n].q, k.cob[n].un)]));
+  Object.keys(k.base).forEach(n => it.push(['Massa: ' + n.replace(/\s*-\s*(SACARIA|CAIXA|CX|2KG|25KG).*$/i, '').replace(/ BUNGE PRO MAC 45/i, '').replace(/ PROFISSIONAL CULINARIA/i, '').toLowerCase().replace(/^./, c => c.toUpperCase()).slice(0, 54), f(k.base[n].q, k.base[n].un)]));
+  return it;
+}
 // Texto de uma linha para a faixa vermelha da folha impressa (Croissant)
 function PG_matResumoTxt(rows){
   if(!PG_mat || !rows.length) return '';
@@ -30614,7 +30627,7 @@ function PG_rodape(doc, pag){
   doc.text('Folha ' + pag + '  ·  Líder (assinatura): ______________________________', W - 12, H - 8, { align: 'right' });
   doc.setTextColor(...PG_TEXTO);
 }
-function PG_paradasEObs(doc, W, y){
+function PG_paradasEObs(doc, W, y, mats){
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
   doc.text('2. PRODUÇÕES EXTRAS', 12, y + 4);
   doc.autoTable(PG_estiloTabela({
@@ -30625,9 +30638,24 @@ function PG_paradasEObs(doc, W, y){
     columnStyles: { 0:{cellWidth:70}, 1:{cellWidth:'auto'}, 2:{cellWidth:20}, 3:{cellWidth:20}, 4:{cellWidth:30} }
   }));
   let y2 = doc.lastAutoTable.finalY + 6;
+  let num = 3;
+  if(mats && mats.length){
+    doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
+    doc.text('3. MATERIAIS E INSUMOS', 12, y2 + 3);
+    const metade = Math.ceil(mats.length / 2), body = [];
+    for(let i = 0; i < metade; i++){ const a = mats[i], b = mats[i + metade]; body.push([a[0], a[1], '', b ? b[0] : '', b ? b[1] : '', '']); }
+    doc.autoTable(PG_estiloTabela({
+      startY: y2 + 5, margin: { left: 12, right: 12 },
+      head: [['Material / insumo','Previsto','Usado','Material / insumo','Previsto','Usado']],
+      body,
+      styles: { fontSize: 6.8, cellPadding: 0.9, lineColor: PG_LINHA, lineWidth: 0.2 },
+      columnStyles: { 0:{cellWidth:'auto'}, 1:{cellWidth:32,halign:'center',fontStyle:'bold'}, 2:{cellWidth:20}, 3:{cellWidth:'auto'}, 4:{cellWidth:32,halign:'center',fontStyle:'bold'}, 5:{cellWidth:20} }
+    }));
+    y2 = doc.lastAutoTable.finalY + 5; num = 4;
+  }
   const H = doc.internal.pageSize.getHeight();
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
-  doc.text('3. OBSERVAÇÕES', 12, y2 + 3);
+  doc.text(num + '. OBSERVAÇÕES', 12, y2 + 3);
   doc.setDrawColor(...PG_LINHA); doc.rect(12, y2 + 5, W - 24, Math.max(10, H - 15 - (y2 + 5)));
   doc.setTextColor(...PG_TEXTO);
 }
@@ -30671,7 +30699,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   const cs = { 0:{cellWidth:20,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:38,textColor:[85,85,85],fontSize:7.2}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:9}, 4:{cellWidth:24}, 5:{cellWidth:16}, 6:{cellWidth:15,halign:'center',textColor:[136,136,136]}, 7:{cellWidth:15,halign:'center',textColor:[136,136,136]} };
   if(rec) cs[8] = { cellWidth:18 };
   doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, bodyStyles: { minCellHeight: Math.max(7, Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
-  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4);
+  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, setor === 'CROISSANT' ? PG_matItens(linhas) : null);
   PG_rodape(doc, pag);
   return pag + 1;
 }
