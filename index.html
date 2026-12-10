@@ -30643,13 +30643,13 @@ function PG_paradasEObs(doc, W, y, mats){
     doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
     doc.text('3. MATERIAIS E INSUMOS', 12, y2 + 3);
     const metade = Math.ceil(mats.length / 2), body = [];
-    for(let i = 0; i < metade; i++){ const a = mats[i], b = mats[i + metade]; body.push([a[0], a[1], '', b ? b[0] : '', b ? b[1] : '', '']); }
+    for(let i = 0; i < metade; i++){ const a = mats[i], b = mats[i + metade]; body.push([a[0], a[1], b ? b[0] : '', b ? b[1] : '']); }
     doc.autoTable(PG_estiloTabela({
       startY: y2 + 5, margin: { left: 12, right: 12 },
-      head: [['Material / insumo','Previsto','Usado','Material / insumo','Previsto','Usado']],
+      head: [['Material / insumo','Previsto','Material / insumo','Previsto']],
       body,
       styles: { fontSize: 6.8, cellPadding: 0.9, lineColor: PG_LINHA, lineWidth: 0.2 },
-      columnStyles: { 0:{cellWidth:'auto'}, 1:{cellWidth:32,halign:'center',fontStyle:'bold'}, 2:{cellWidth:20}, 3:{cellWidth:'auto'}, 4:{cellWidth:32,halign:'center',fontStyle:'bold'}, 5:{cellWidth:20} }
+      columnStyles: { 0:{cellWidth:'auto'}, 1:{cellWidth:42,halign:'center',fontStyle:'bold'}, 2:{cellWidth:'auto'}, 3:{cellWidth:42,halign:'center',fontStyle:'bold'} }
     }));
     y2 = doc.lastAutoTable.finalY + 5; num = 4;
   }
@@ -30665,7 +30665,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   const linhas = PG_porSetor(setor); if(!linhas.length) return pag;
   const data = document.getElementById('pgData').value;
   const rec = PG_RECHEIO.includes(setor);
-  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'Programação de produção ' + PG_dataTxt(data), setor === 'CROISSANT' ? PG_matResumoTxt(linhas) : '');
+  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'Programação de produção ' + PG_dataTxt(data));
   PG_cabecalhoSetor(doc, W, nomeTela, data);
   if(PG_rodadasOn({ setor }) && modo !== 'destino'){
     // Padaria Noturno: duas rodadas por noite, cada uma com planejado, produzido, início e fim
