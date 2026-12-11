@@ -1427,21 +1427,24 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 #page-pcp-estoque .fal-bar .hist-info{margin:0;flex:1;min-width:220px}
 #page-pcp-estoque .fal-btn{padding:5px 12px;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;cursor:pointer;font-family:inherit}
 #page-pcp-estoque .fal-btn.pri{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
-#page-pcp-estoque .fal-perda{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:6px 16px;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:8px;padding:12px 14px;margin-bottom:12px}
-#page-pcp-estoque .fal-perda-k small{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700}
-#page-pcp-estoque .fal-perda-k b{display:block;font-size:28px;color:var(--red);font-variant-numeric:tabular-nums;margin:2px 0 4px}
-#page-pcp-estoque .fal-perda-k em{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);margin-top:2px}
-#page-pcp-estoque .fal-perda-k em.t{margin-top:6px}
-#page-pcp-estoque .fal-perda-cv{position:relative;height:170px;min-width:0}
-#page-pcp-estoque .fal-perda-s{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px}
-#page-pcp-estoque .fal-perda-s .h{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700;margin-bottom:4px}
-#page-pcp-estoque .fal-perda-s .r{display:grid;grid-template-columns:150px 1fr 90px 36px;gap:8px;align-items:center;font-size:12px;padding:2px 0}
-#page-pcp-estoque .fal-perda-s .n small{margin-left:6px;color:var(--ink-soft);font-size:10px}
-#page-pcp-estoque .fal-perda-s .b{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-#page-pcp-estoque .fal-perda-s .b i{display:block;height:100%;background:var(--red)}
-#page-pcp-estoque .fal-perda-s .r>b{text-align:right;color:var(--red);font-variant-numeric:tabular-nums}
-#page-pcp-estoque .fal-perda-s .r>small{color:var(--ink-soft);font-size:10px;text-align:right}
-#page-pcp-estoque .fal-perda-n{grid-column:1/-1;font-size:10px;color:var(--ink-soft)}
+@media(max-width:900px){#page-pcp-estoque .fal-perda{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,.8fr);gap:10px 24px;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:8px;padding:16px 18px;margin-bottom:12px;align-items:start}
+#page-pcp-estoque .fal-perda small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700;margin-bottom:6px}
+#page-pcp-estoque .fp-k b{display:block;font-size:34px;line-height:1.1;color:var(--red);font-variant-numeric:tabular-nums}
+#page-pcp-estoque .fp-k em{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);margin-top:4px}
+#page-pcp-estoque .fp-chip{display:inline-block;margin-top:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
+#page-pcp-estoque .fp-chip.up{background:var(--bad-bg);color:var(--red)}
+#page-pcp-estoque .fp-chip.dn{background:#e3f1e8;color:#2f7d52}
+#page-pcp-estoque .fp-i{cursor:help;margin-left:2px;text-transform:none}
+#page-pcp-estoque .fp-cv{position:relative;height:150px;min-width:0}
+#page-pcp-estoque .fp-s .r{display:grid;grid-template-columns:96px 1fr 72px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+#page-pcp-estoque .fp-s .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page-pcp-estoque .fp-s .b{height:7px;background:var(--line);border-radius:4px;overflow:hidden}
+#page-pcp-estoque .fp-s .b i{display:block;height:100%;background:var(--red)}
+#page-pcp-estoque .fp-s .r>b{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#page-pcp-estoque .fp-tops{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}
+#page-pcp-estoque .fp-tops small{margin:0}
+#page-pcp-estoque .fp-top{font-size:12px;color:var(--ink-soft)}
+#page-pcp-estoque .fp-top b{color:var(--red);margin-right:4px}
 @media(max-width:900px){#page-pcp-estoque .fal-perda{grid-template-columns:1fr}}
 #page-pcp-estoque .fal-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
 #page-pcp-estoque .fal-kpi{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;transition:border-color .15s}
@@ -20758,11 +20761,21 @@ function FALTA_perdaHtml(c){
   const filtrado=lista.length!==c.cont.falta||locFilter!=='ALL'||(alertaSetores.size&&!_setorTodosMarcados());
   const base=filtrado?hoje:ult.valor,dif=ant&&ant.valor>0?(base-ant.valor)/ant.valor*100:null;
   const media=pr.reduce((t,d)=>t+d.valor,0)/pr.length;
-  const top=[...lista].map(i=>({i,v:FALTA_rs(i)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v).slice(0,3).map(x=>`${opEsc(x.i.descricao.split(' - ')[0].slice(0,34))} <b>${FALTA_brl(x.v)}</b>`).join(' · ');
+  const chip=dif==null?'':`<span class="fp-chip ${dif>0?'up':'dn'}">${dif>0?'▲':'▼'} ${Math.abs(Math.round(dif))}% vs ontem</span>`;
   const ps={};lista.forEach(i=>{const v=FALTA_rs(i);const o=ps[i.setor]=ps[i.setor]||{v:0,n:0};o.n++;if(v!=null)o.v+=v;});
-  const pl=Object.entries(ps).sort((x,y)=>y[1].v-x[1].v),mx=pl.length?pl[0][1].v||1:1;
-  const porSetor=pl.length?`<div class="fal-perda-s"><div class="h">Perda de hoje por setor</div>${pl.map(([n,o])=>`<div class="r"><span class="n">${opEsc(n)}<small>${o.n} prod.</small></span><span class="b"><i style="width:${Math.round(o.v/mx*100)}%"></i></span><b>${FALTA_brl(o.v)}</b><small>${hoje>0?Math.round(o.v/hoje*100):0}%</small></div>`).join('')}</div>`:'';
-  return `<div class="fal-perda"><div class="fal-perda-k"><small>Faturamento perdido hoje</small><b>${FALTA_brl(hoje)}</b><em>${lista.length} produto(s) em falta${sem?' · '+sem+' sem preço':''}${dif==null?'':` · ${dif>0?'▲':'▼'} ${Math.abs(Math.round(dif))}% vs dia anterior`}</em><em>Média do período: ${FALTA_brl(media)}/dia · ${pr.length} dias</em>${top?`<em class="t">Maiores perdas: ${top}</em>`:''}</div><div class="fal-perda-cv"><canvas id="falPerdaCv"></canvas></div>${porSetor}<div class="fal-perda-n">Perda = quantidade em falta (reservado − estoque) × último preço de venda do produto. É uma estimativa do que deixa de ser faturado por falta de produto; o gráfico considera todos os produtos, sem filtros.</div></div>`;
+  let pl=Object.entries(ps).sort((x,y)=>y[1].v-x[1].v);
+  if(pl.length>5){const r=pl.slice(5).reduce((t,[,o])=>t+o.v,0);pl=[...pl.slice(0,5),['Demais',{v:r,n:0}]];}
+  const mx=pl.length?pl[0][1].v||1:1;
+  const setores=pl.map(([n,o])=>`<div class="r"><span class="n">${opEsc(n)}</span><span class="b"><i style="width:${Math.max(2,Math.round(o.v/mx*100))}%"></i></span><b>${FALTA_brl(o.v)}</b></div>`).join('');
+  const top=[...lista].map(i=>({i,v:FALTA_rs(i)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v).slice(0,3)
+    .map(x=>`<span class="fp-top"><b>${FALTA_brl(x.v)}</b> ${opEsc(x.i.descricao.split(' - ')[0].slice(0,30))}</span>`).join('');
+  const nota='Perda = quantidade em falta (reservado − estoque) × último preço de venda do produto. Estimativa do que deixa de ser faturado por falta de produto. O gráfico considera todos os produtos, sem filtros.';
+  return `<div class="fal-perda">
+    <div class="fp-k"><small>Faturamento perdido hoje <span class="fp-i" title="${opEsc(nota)}">ⓘ</span></small><b>${FALTA_brl(hoje)}</b>${chip}<em>${lista.length} produtos em falta${sem?' · '+sem+' sem preço':''}</em><em>Média ${pr.length} dias: ${FALTA_brl(media)}/dia</em></div>
+    <div class="fp-g"><small>Perda por dia</small><div class="fp-cv"><canvas id="falPerdaCv"></canvas></div></div>
+    <div class="fp-s"><small>Onde está a perda</small>${setores}</div>
+    ${top?`<div class="fp-tops"><small>Maiores perdas</small>${top}</div>`:''}
+  </div>`;
 }
 function FALTA_perdaChart(){
   const cv=document.getElementById('falPerdaCv');if(!cv||typeof Chart==='undefined'||!FALTA.perda.length)return;
