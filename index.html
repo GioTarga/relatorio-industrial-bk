@@ -20771,7 +20771,7 @@ function FALTA_perdaHtml(c){
     .map(x=>`<span class="fp-top"><b>${FALTA_brl(x.v)}</b> ${opEsc(x.i.descricao.split(' - ')[0].slice(0,30))}</span>`).join('');
   const nota='Perda = quantidade em falta (reservado − estoque) × último preço de venda do produto. Estimativa do que deixa de ser faturado por falta de produto. O gráfico considera todos os produtos, sem filtros.';
   return `<div class="fal-perda">
-    <div class="fp-k"><small>Faturamento perdido hoje <span class="fp-i" title="${opEsc(nota)}">ⓘ</span></small><b>${FALTA_brl(hoje)}</b>${chip}<em>${lista.length} produtos em falta${sem?' · '+sem+' sem preço':''}</em><em>Média ${pr.length} dias: ${FALTA_brl(media)}/dia</em></div>
+    <div class="fp-k"><small>Reservas Não Atendida <span class="fp-i" title="${opEsc(nota)}">ⓘ</span></small><b>${FALTA_brl(hoje)}</b>${chip}<em>${lista.length} produtos em falta${sem?' · '+sem+' sem preço':''}</em><em>Média ${pr.length} dias: ${FALTA_brl(media)}/dia</em></div>
     <div class="fp-g"><small>Perda por dia</small><div class="fp-cv"><canvas id="falPerdaCv"></canvas></div></div>
     <div class="fp-s"><small>Onde está a perda</small>${setores}</div>
     ${top?`<div class="fp-tops"><small>Maiores perdas</small>${top}</div>`:''}
