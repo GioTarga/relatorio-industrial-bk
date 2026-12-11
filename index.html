@@ -1427,6 +1427,22 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 #page-pcp-estoque .fal-bar .hist-info{margin:0;flex:1;min-width:220px}
 #page-pcp-estoque .fal-btn{padding:5px 12px;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;cursor:pointer;font-family:inherit}
 #page-pcp-estoque .fal-btn.pri{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
+#page-pcp-estoque .fal-perda{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:6px 16px;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+#page-pcp-estoque .fal-perda-k small{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700}
+#page-pcp-estoque .fal-perda-k b{display:block;font-size:28px;color:var(--red);font-variant-numeric:tabular-nums;margin:2px 0 4px}
+#page-pcp-estoque .fal-perda-k em{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);margin-top:2px}
+#page-pcp-estoque .fal-perda-k em.t{margin-top:6px}
+#page-pcp-estoque .fal-perda-cv{position:relative;height:170px;min-width:0}
+#page-pcp-estoque .fal-perda-s{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px}
+#page-pcp-estoque .fal-perda-s .h{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700;margin-bottom:4px}
+#page-pcp-estoque .fal-perda-s .r{display:grid;grid-template-columns:150px 1fr 90px 36px;gap:8px;align-items:center;font-size:12px;padding:2px 0}
+#page-pcp-estoque .fal-perda-s .n small{margin-left:6px;color:var(--ink-soft);font-size:10px}
+#page-pcp-estoque .fal-perda-s .b{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+#page-pcp-estoque .fal-perda-s .b i{display:block;height:100%;background:var(--red)}
+#page-pcp-estoque .fal-perda-s .r>b{text-align:right;color:var(--red);font-variant-numeric:tabular-nums}
+#page-pcp-estoque .fal-perda-s .r>small{color:var(--ink-soft);font-size:10px;text-align:right}
+#page-pcp-estoque .fal-perda-n{grid-column:1/-1;font-size:10px;color:var(--ink-soft)}
+@media(max-width:900px){#page-pcp-estoque .fal-perda{grid-template-columns:1fr}}
 #page-pcp-estoque .fal-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
 #page-pcp-estoque .fal-kpi{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;transition:border-color .15s}
 #page-pcp-estoque .fal-kpi:hover{border-color:var(--red-dark)}
@@ -20387,7 +20403,7 @@ document.addEventListener('click',e=>{
 // Usa as duas últimas posições de estoque_historico (última importação de cada dia).
 // Demanda = reserva. Falta = demanda − estoque; entra na lista quem tem saldo (estoque − reserva) negativo.
 // Produto sem setor no catálogo cai em REVENDA (getSetor).
-const FALTA={fila:{},carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[]};
+const FALTA={fila:{},carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[],pv:{},perda:[]};
 const FALTA_COLS='tipo,codigo,descricao,familia,estoque,reserva,saldo,un,veio_import,updated_at';
 // Situação contra o dia anterior (mesma regra para todos os cards)
 const FALTA_SIT={corte:'Entrou em Corte',reservado:'Reservado sem Estoque',disp:'Disponível',semmov:'Sem Movimentação'};
@@ -20512,6 +20528,28 @@ function FALTA_prod(i){
   if(!i.op)return{tag:'nao',l1:'0 '+un,l2:''};
   return{tag:'sim',l1:FALTA_opQtd(i).txt,l2:''};
 }
+// ─── Faturamento perdido: falta (reserva − estoque) × último preço de venda do produto ───
+// Preço = último preco_unitario das vendas (vendas_diarias, depois vendas_semanais), na mesma unidade do estoque.
+async function FALTA_carregarPerda(){
+  try{
+    const cli=getSupabaseClient(),pv={};
+    const add=(rows)=>(rows||[]).forEach(r=>{const k=normCod(String(r.codigo_material||''));if(k&&!(k in pv)&&Number(r.preco_unitario)>0)pv[k]=Number(r.preco_unitario);});
+    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
+    if(a.error)throw a.error;add(a.data);
+    const b=await cli.from('vendas_semanais').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data_fim',{ascending:false}).limit(2000);
+    if(!b.error)add(b.data);
+    const dias={};
+    for(let off=0;;off+=1000){
+      const part=await FALTA_get('select=data,codigo,saldo&saldo=lt.0&order=data.asc,tipo.asc,codigo.asc&limit=1000&offset='+off);
+      part.forEach(r=>{const d=dias[r.data]=dias[r.data]||{data:r.data,valor:0,itens:0,semPreco:0},p=pv[normCod(String(r.codigo))];
+        d.itens++;if(p)d.valor+=-Number(r.saldo)*p;else d.semPreco++;});
+      if(part.length<1000)break;
+    }
+    FALTA.pv=pv;FALTA.perda=Object.values(dias).sort((x,y)=>x.data<y.data?-1:1);
+  }catch(e){FALTA.pv={};FALTA.perda=[];}   // sem preço a tela segue normal, só sem os valores em R$
+}
+function FALTA_rs(i){const p=FALTA.pv[normCod(String(i.codigo))];return(i.s1<0&&p)?-i.s1*p:null;}
+function FALTA_brl(v,c){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:c?2:0});}
 // ─── Fila de embalagem: produto que não está na OP mas sai disponível depois da embalagem ───
 // Marcação manual e compartilhada (tabela fila_embalagem); fica até alguém desmarcar.
 async function FALTA_carregarFila(){
@@ -20554,6 +20592,7 @@ async function FALTA_carregar(){  if(FALTA.carregando)return;
     }
     await FALTA_carregarMapa();
     await FALTA_carregarFila();
+    await FALTA_carregarPerda();
     FALTA.carregado=true;
   }catch(e){FALTA.erro=e.message||'Sem conexão com o Supabase';}
   FALTA.carregando=false;
@@ -20694,9 +20733,9 @@ function FALTA_render(){
   const info=`Posição de <b>${d1}</b>${FALTA.t1?' ('+FALTA.t1+')':''}`+(FALTA.d0?` comparada com <b>${d0}</b>${FALTA.t0?' ('+FALTA.t0+')':''}`:' · sem dia anterior para comparar');
   const val=i=>def.col==='Falta'?histFmt(-i.s1):histFmt(i.s1);
   const vcls=i=>i.s1<0?'falta':i.s1>0?'sobra':'';
-  const head=`<thead><tr><th>Produto</th><th>Estoque</th><th>Reservado</th><th>${def.col}</th><th class="c">Produzindo hoje</th><th>Atendimento</th><th class="c">vs ${d0||'ontem'}</th><th class="x"></th></tr></thead>`;
-  const linha=i=>`<tr class="fal-r" onclick="FALTA_tog(this)"><td>${opEsc(i.descricao)}<small>${HIST_TIPO_LABEL[i.tipo]||i.tipo} · ${opEsc(i.codigo)}</small></td><td class="num">${histFmt(i.e1)} <small class="u">${opEsc(i.un)}</small></td><td class="num">${histFmt(i.d1)} <small class="u">${opEsc(i.un)}</small></td><td class="${vcls(i)}">${val(i)} <small class="u">${opEsc(i.un)}</small></td><td class="c">${FALTA_opHtml(i)}</td><td>${FALTA_barra(i)}</td><td class="c"><span class="fal-sit ${FALTA_sitCls(i,cat)}">${FALTA_sitTxt(i,cat)}</span></td><td class="x">▾</td></tr>
-    <tr class="fal-x"><td colspan="8"><div class="fal-grid"><div><small>Estoque ${d0||'ontem'}</small><b>${f(i.e0)}</b></div><div><small>Reservado ${d0||'ontem'}</small><b>${f(i.d0)}</b></div><div><small>Saiu do estoque</small><b>${i.saiu==null?'—':f(i.saiu)}</b></div></div><div class="fal-hist" data-tipo="${opEsc(i.tipo)}" data-cod="${opEsc(i.codigo)}" data-un="${opEsc(i.un)}"><div class="fal-hist-msg">Carregando histórico…</div></div></td></tr>`;
+  const head=`<thead><tr><th>Produto</th><th>Estoque</th><th>Reservado</th><th>${def.col}</th>${ehFalta?'<th>Perda em R$</th>':''}<th class="c">Produzindo hoje</th><th>Atendimento</th><th class="c">vs ${d0||'ontem'}</th><th class="x"></th></tr></thead>`;
+  const linha=i=>`<tr class="fal-r" onclick="FALTA_tog(this)"><td>${opEsc(i.descricao)}<small>${HIST_TIPO_LABEL[i.tipo]||i.tipo} · ${opEsc(i.codigo)}</small></td><td class="num">${histFmt(i.e1)} <small class="u">${opEsc(i.un)}</small></td><td class="num">${histFmt(i.d1)} <small class="u">${opEsc(i.un)}</small></td><td class="${vcls(i)}">${val(i)} <small class="u">${opEsc(i.un)}</small></td>${ehFalta?`<td class="num falta">${FALTA_rs(i)==null?'<small class="u">sem preço</small>':FALTA_brl(FALTA_rs(i))}</td>`:''}<td class="c">${FALTA_opHtml(i)}</td><td>${FALTA_barra(i)}</td><td class="c"><span class="fal-sit ${FALTA_sitCls(i,cat)}">${FALTA_sitTxt(i,cat)}</span></td><td class="x">▾</td></tr>
+    <tr class="fal-x"><td colspan="${ehFalta?9:8}"><div class="fal-grid"><div><small>Estoque ${d0||'ontem'}</small><b>${f(i.e0)}</b></div><div><small>Reservado ${d0||'ontem'}</small><b>${f(i.d0)}</b></div><div><small>Saiu do estoque</small><b>${i.saiu==null?'—':f(i.saiu)}</b></div></div><div class="fal-hist" data-tipo="${opEsc(i.tipo)}" data-cod="${opEsc(i.codigo)}" data-un="${opEsc(i.un)}"><div class="fal-hist-msg">Carregando histórico…</div></div></td></tr>`;
   const grupos=FALTA_grupos(c.lista(cat),cat);
   const secoes=grupos.map(g=>`<div class="fal-sec"><div class="fal-sec-h">${opEsc(g.setor)}<span>${g.itens.length} produto${g.itens.length>1?'s':''}</span></div><div class="fal-scroll"><table class="hist-tab fal-tab fal-tab2">${head}<tbody>${g.itens.map(linha).join('')}</tbody></table></div></div>`).join('');
   // Prioridades: menor cobertura primeiro (0% = nada em estoque), desempate pela maior demanda
@@ -20704,10 +20743,33 @@ function FALTA_render(){
   const resolvidos=ehFalta&&c.resolvidos.length?`<details class="fal-det"><summary>Saíram da falta desde ${d0} (${c.resolvidos.length})</summary><div class="fal-sec"><div class="fal-scroll"><table class="hist-tab fal-tab"><thead><tr><th>Produto</th><th class="c">Un</th><th>Saldo ${d0}</th><th>Estoque ${d1}</th><th>Demanda ${d1}</th><th>Saldo ${d1}</th></tr></thead><tbody>${c.resolvidos.sort((a,b)=>b.s1-a.s1).map(i=>`<tr><td>${opEsc(i.descricao)}<small>${opEsc(i.setor)} · ${HIST_TIPO_LABEL[i.tipo]||i.tipo} · ${opEsc(i.codigo)}</small></td><td class="c">${opEsc(i.un)}</td><td>${f(i.s0)}</td><td>${f(i.e1)}</td><td>${f(i.d1)}</td><td class="sobra">${f(i.s1)}</td></tr>`).join('')}</tbody></table></div></div></details>`:'';
   const card=(k,tom)=>`<div class="fal-kpi ${tom}${k===cat?' on':''}" onclick="FALTA_cat('${k}')"><b>${c.cont[k]}</b><small>${FALTA_CATS[k].rotulo}</small><em>${FALTA_CATS[k].regra}</em></div>`;
   el.innerHTML=`<div class="fal-bar"><div class="hist-info">${info}</div><button class="fal-btn" onclick="FALTA_atualizar()">Atualizar</button><button class="fal-btn pri" onclick="FALTA_exportarPDF()">Exportar PDF</button></div>
+    ${FALTA_perdaHtml(c)}
     <div class="fal-kpis">${card('falta','bad')}${card('zerados','warn')}${card('faturado','bad')}${card('zero','warn')}${card('positivos','good')}</div>
     ${top?`<div class="fal-top-h">Mais críticos agora <span>menor cobertura da demanda primeiro</span></div><div class="fal-tops">${top}</div>`:''}
     <div class="fal-legenda"><b>${def.col}</b> = ${def.col==='Falta'?'quanto falta para atender a demanda':'estoque − demanda'} · <b>Atendimento</b> = quanto da demanda o estoque atende (0% = nada em estoque) · <b>Produzindo hoje</b> = quantidade da OP do dia, na mesma unidade da coluna ${def.col} · clique numa linha para ver estoque e demanda dos dois dias. Os filtros da barra acima valem para todos os cards.</div>
     ${secoes||'<div class="empty-state"><div class="empty-icon">✅</div>Nenhum produto nesta categoria com os filtros atuais.</div>'}${resolvidos}`;
+  FALTA_perdaChart();
+}
+// Cartão do faturamento perdido hoje (respeita os filtros da barra) + gráfico diário geral
+function FALTA_perdaHtml(c){
+  const pr=FALTA.perda;if(!pr.length)return '';
+  const lista=c.lista('falta');let hoje=0,sem=0;lista.forEach(i=>{const v=FALTA_rs(i);if(v==null)sem++;else hoje+=v;});
+  const ult=pr[pr.length-1],ant=pr.length>1?pr[pr.length-2]:null;
+  const filtrado=lista.length!==c.cont.falta||locFilter!=='ALL'||(alertaSetores.size&&!_setorTodosMarcados());
+  const base=filtrado?hoje:ult.valor,dif=ant&&ant.valor>0?(base-ant.valor)/ant.valor*100:null;
+  const media=pr.reduce((t,d)=>t+d.valor,0)/pr.length;
+  const top=[...lista].map(i=>({i,v:FALTA_rs(i)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v).slice(0,3).map(x=>`${opEsc(x.i.descricao.split(' - ')[0].slice(0,34))} <b>${FALTA_brl(x.v)}</b>`).join(' · ');
+  const ps={};lista.forEach(i=>{const v=FALTA_rs(i);const o=ps[i.setor]=ps[i.setor]||{v:0,n:0};o.n++;if(v!=null)o.v+=v;});
+  const pl=Object.entries(ps).sort((x,y)=>y[1].v-x[1].v),mx=pl.length?pl[0][1].v||1:1;
+  const porSetor=pl.length?`<div class="fal-perda-s"><div class="h">Perda de hoje por setor</div>${pl.map(([n,o])=>`<div class="r"><span class="n">${opEsc(n)}<small>${o.n} prod.</small></span><span class="b"><i style="width:${Math.round(o.v/mx*100)}%"></i></span><b>${FALTA_brl(o.v)}</b><small>${hoje>0?Math.round(o.v/hoje*100):0}%</small></div>`).join('')}</div>`:'';
+  return `<div class="fal-perda"><div class="fal-perda-k"><small>Faturamento perdido hoje</small><b>${FALTA_brl(hoje)}</b><em>${lista.length} produto(s) em falta${sem?' · '+sem+' sem preço':''}${dif==null?'':` · ${dif>0?'▲':'▼'} ${Math.abs(Math.round(dif))}% vs dia anterior`}</em><em>Média do período: ${FALTA_brl(media)}/dia · ${pr.length} dias</em>${top?`<em class="t">Maiores perdas: ${top}</em>`:''}</div><div class="fal-perda-cv"><canvas id="falPerdaCv"></canvas></div>${porSetor}<div class="fal-perda-n">Perda = quantidade em falta (reservado − estoque) × último preço de venda do produto. É uma estimativa do que deixa de ser faturado por falta de produto; o gráfico considera todos os produtos, sem filtros.</div></div>`;
+}
+function FALTA_perdaChart(){
+  const cv=document.getElementById('falPerdaCv');if(!cv||typeof Chart==='undefined'||!FALTA.perda.length)return;
+  const pr=FALTA.perda,red=FALTA_cor(cv,'--red'),grid=FALTA_cor(cv,'--line'),soft=FALTA_cor(cv,'--ink-soft');
+  FALTA.charts.push(new Chart(cv,{type:'line',data:{labels:pr.map(d=>FALTA_dm(d.data)),datasets:[{label:'Perda diária (R$)',data:pr.map(d=>Math.round(d.valor)),borderColor:red,backgroundColor:FALTA_cor(cv,'--red',0.12),borderWidth:2,pointRadius:3,pointHoverRadius:5,tension:0.2,fill:true}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>FALTA_brl(c.parsed.y),afterLabel:c=>{const d=pr[c.dataIndex];return d.itens+' produtos em falta'+(d.semPreco?' ('+d.semPreco+' sem preço)':'');}}}},
+    scales:{x:{grid:{display:false},ticks:{color:soft,font:{size:11},maxRotation:0,autoSkip:true,maxTicksLimit:12}},y:{beginAtZero:true,grid:{color:grid},ticks:{color:soft,font:{size:11},callback:v=>'R$ '+Number(v).toLocaleString('pt-BR')}}}}}));
 }
 function FALTA_top(lista){
   return [...lista].sort((a,b)=>(a.pct==null?101:a.pct)-(b.pct==null?101:b.pct)||b.d1-a.d1).slice(0,8);
