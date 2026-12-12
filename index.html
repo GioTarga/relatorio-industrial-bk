@@ -20578,7 +20578,7 @@ function FALTA_diasFalta(i){
 }
 function FALTA_diasHtml(i){
   if(i.s1>=0)return '';const d=FALTA_diasFalta(i);if(!d)return '';
-  return ` · <span class="fp-dias${d.cr?' cr':''}">${d.n===1?'novo hoje':'em falta há '+d.txt}</span>`;
+  return ` · <span class="fp-dias${d.cr?' cr':''}">${d.n===1?'reserva não atendida desde hoje':'reserva não atendida há '+d.txt}</span>`;
 }
 function FALTA_rs(i){const p=FALTA.pv[normCod(String(i.codigo))];return(i.s1<0&&p)?-i.s1*p:null;}
 function FALTA_brl(v,c){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:c?2:0});}
