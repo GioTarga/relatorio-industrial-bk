@@ -1263,6 +1263,7 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 #page-pcp-estoque .abc-svg .ab-lim{stroke:#999;stroke-width:1;stroke-dasharray:4 4}
 #page-pcp-estoque .abc-svg text{font-size:10px;fill:#555;font-family:inherit}
 #page-pcp-estoque .abc-grid{display:grid;grid-template-columns:34px 1fr 54px 90px 64px 64px 90px 96px;background:var(--paper);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#page-pcp-estoque .abc-grid.fat{grid-template-columns:34px 1fr 54px 90px 110px 64px 64px 90px 96px}
 #page-pcp-estoque .abc-h{background:var(--cream);padding:6px 8px;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-soft);border-bottom:1px solid var(--line)}
 #page-pcp-estoque .abc-h.r,#page-pcp-estoque .abc-c.r{text-align:right}
 #page-pcp-estoque .abc-row{display:contents}
@@ -21044,31 +21045,49 @@ function REPOS_fechar(){const o=document.getElementById('reposOv');if(o)o.remove
 document.addEventListener('keydown',e=>{if(e.key==='Escape')REPOS_fechar();});
 
 // ─── CURVA ABC (Fábrica) ──────────────────────────────────────────────────────
-// Classe pela venda semanal acumulada dentro do setor: A até 80%, B até 95%, C o restante.
-// Uma curva por setor e por unidade de estoque (KG, UN e CX não se somam). Grupos com menos de 3 itens não recebem classe.
+// Classe pelo FATURAMENTO semanal (venda × último preço) acumulado dentro do setor: A até 80%, B até 95%, C o restante.
+// Em R$ os produtos de unidades diferentes (KG, UN, CX) se somam, então há uma curva por setor. Se os preços não carregarem,
+// volta à regra antiga (venda em quantidade, uma curva por setor e unidade). Grupos com menos de 3 itens não recebem classe.
 let ABC_MAP={},ABC_GRUPOS={},ABC_setor='',ABC_un='',ABC_filtro='ALL',PR_filtro='ALL';
+let ABC_PV={},ABC_pvEst='';   // preços por código; ABC_pvEst: ''=não pedido, 'carregando', 'ok', 'erro'
+async function ABC_precos(){
+  if(ABC_pvEst)return;ABC_pvEst='carregando';
+  try{
+    const cli=getSupabaseClient(),pv={};
+    const add=rows=>(rows||[]).forEach(r=>{const k=normCod(String(r.codigo_material||''));if(k&&!(k in pv)&&Number(r.preco_unitario)>0)pv[k]=Number(r.preco_unitario);});
+    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
+    if(a.error)throw a.error;add(a.data);
+    const b=await cli.from('vendas_semanais').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data_fim',{ascending:false}).limit(2000);
+    if(!b.error)add(b.data);
+    if(!Object.keys(pv).length)throw new Error('sem preços');
+    ABC_PV=pv;ABC_pvEst='ok';
+  }catch(e){ABC_PV={};ABC_pvEst='erro';}
+  renderAlerts();
+}
 function ABC_calc(){
+  if(!ABC_pvEst)ABC_precos();
+  const fat=ABC_pvEst==='ok';
   ABC_MAP={};ABC_GRUPOS={};
   fabItems().forEach(i=>{
     if(i.tipo!=='FABRICA')return;
     const cod=normCod(i.codigo)||i.codigo,v=vendaFabMap[cod];
     if(!(v>0))return;
-    const k=setorDoItem(i)+'|'+(i.estoque_un||'UN');
-    (ABC_GRUPOS[k]=ABC_GRUPOS[k]||[]).push({item:i,venda:v});
+    const k=setorDoItem(i)+'|'+(fat?'R$':(i.estoque_un||'UN')),preco=ABC_PV[cod]||0;
+    (ABC_GRUPOS[k]=ABC_GRUPOS[k]||[]).push({item:i,venda:v,preco,valor:fat?v*preco:v});
   });
   Object.values(ABC_GRUPOS).forEach(L=>{
-    L.sort((a,b)=>b.venda-a.venda);
-    const tot=L.reduce((s,x)=>s+x.venda,0);let ac=0;
+    L.sort((a,b)=>b.valor-a.valor);
+    const tot=L.reduce((s,x)=>s+x.valor,0)||1;let ac=0;
     L.forEach((x,idx)=>{
-      const ini=ac/tot*100;ac+=x.venda;
-      x.pct=x.venda/tot*100;x.cum=ac/tot*100;x.rk=idx+1;
+      const ini=ac/tot*100;ac+=x.valor;
+      x.pct=x.valor/tot*100;x.cum=ac/tot*100;x.rk=idx+1;
       x.cl=ini<80?'A':ini<95?'B':'C';
       if(L.length>=3)ABC_MAP[safeId(x.item)]=x.cl;
     });
   });
 }
 function ABC_classe(item){return item.tipo==='FABRICA'?(ABC_MAP[safeId(item)]||null):null;}
-function ABC_pill(item){const c=ABC_classe(item);return c?`<span class="abc-pill ${c.toLowerCase()}" title="Curva ABC no setor (venda semanal)">${c}</span>`:'';}
+function ABC_pill(item){const c=ABC_classe(item);return c?`<span class="abc-pill ${c.toLowerCase()}" title="Curva ABC no setor (faturamento semanal)">${c}</span>`:'';}
 function REPOS_setFiltro(v){PR_filtro=v;renderAlerts();}
 function ABC_setFiltro(v){ABC_filtro=v;renderAlerts();}
 function ABC_sel(tipo,v){if(tipo==='setor'){ABC_setor=v;ABC_un='';}else ABC_un=v;ABC_render();}
@@ -21082,11 +21101,11 @@ function ABC_svg(L){
   [80,95].forEach(c=>{g+=`<line class="ab-lim" x1="${ml}" x2="${W-mr}" y1="${Yc(c)}" y2="${Yc(c)}"/>`;});
   L.forEach((x,i)=>{
     const h=Math.max(1,H-mb-Y(x.pct));
-    g+=`<rect class="ab-${x.cl.toLowerCase()}" x="${ml+i*bw+bw*.12}" y="${Y(x.pct)}" width="${bw*.76}" height="${h}"><title>${opEsc(shortDesc(x.item.descricao||''))}: ${x.pct.toFixed(1)}% da venda</title></rect>`;
+    g+=`<rect class="ab-${x.cl.toLowerCase()}" x="${ml+i*bw+bw*.12}" y="${Y(x.pct)}" width="${bw*.76}" height="${h}"><title>${opEsc(shortDesc(x.item.descricao||''))}: ${x.pct.toFixed(1)}% ${ABC_pvEst==='ok'?'do faturamento':'da venda'}</title></rect>`;
     if(n<=30)g+=`<text x="${ml+i*bw+bw/2}" y="${H-7}" text-anchor="middle">${x.rk}</text>`;
   });
   g+=`<polyline class="ab-cum" points="${L.map((x,i)=>(ml+i*bw+bw/2).toFixed(1)+','+Yc(x.cum).toFixed(1)).join(' ')}"/>`;
-  return `<svg class="abc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva ABC: venda por produto e percentual acumulado">${g}</svg>`;
+  return `<svg class="abc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva ABC: faturamento por produto e percentual acumulado">${g}</svg>`;
 }
 function ABC_render(){
   const el=document.getElementById('viewAbc');if(!el)return;
@@ -21096,22 +21115,25 @@ function ABC_render(){
   const setores=[...new Set(chaves.map(k=>k.split('|')[0]))].sort((a,b)=>{const ia=SETOR_ORDER.indexOf(a),ib=SETOR_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b);});
   if(!setores.includes(ABC_setor))ABC_setor=setores.includes('GIRO DIA')?'GIRO DIA':setores[0];
   const uns=chaves.filter(k=>k.startsWith(ABC_setor+'|')).map(k=>k.split('|')[1]);
-  if(!uns.includes(ABC_un))ABC_un=uns.includes('KG')?'KG':uns[0];
+  if(!uns.includes(ABC_un))ABC_un=uns.includes('R$')?'R$':uns.includes('KG')?'KG':uns[0];
+  const fat=ABC_pvEst==='ok';
   const L=ABC_GRUPOS[ABC_setor+'|'+ABC_un]||[];
   const cnt=c=>L.filter(x=>x.cl===c).length,sh=c=>L.filter(x=>x.cl===c).reduce((s,x)=>s+x.pct,0);
   const opt=(arr,sel)=>arr.map(v=>`<option value="${opEsc(v)}"${v===sel?' selected':''}>${opEsc(v)}</option>`).join('');
-  const kpi=(c,t)=>`<div class="abc-kpi ${c.toLowerCase()}">Classe ${c}<b>${cnt(c)} produtos · ${sh(c).toFixed(0)}% da venda</b></div>`;
+  const kpi=(c,t)=>`<div class="abc-kpi ${c.toLowerCase()}">Classe ${c}<b>${cnt(c)} produtos · ${sh(c).toFixed(0)}% ${fat?'do faturamento':'da venda'}</b></div>`;
+  const semPreco=fat?L.filter(x=>!x.preco).length:0;
+  const brl=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
   const rows=L.map(x=>{
     const cob=calculateCoverage(x.item),st=getStockStatus(x.item),saldo=calculateAvailableStock(x.item),un=x.item.estoque_un?' '+x.item.estoque_un:'';
     const clk=REPOS_calc(x.item)?` click" onclick="REPOS_abrir('${opEsc(x.item.codigo)}')" title="Abrir ponto de reposição`:'';
-    return `<div class="abc-row${clk}"><div class="abc-c r">${x.rk}</div><div class="abc-nome" title="${opEsc(x.item.descricao||'')}">${opEsc(shortDesc(x.item.descricao||''))}</div><div><span class="abc-pill ${x.cl.toLowerCase()}">${x.cl}</span></div><div class="abc-c r">${n(x.venda)}${un}</div><div class="abc-c r">${x.pct.toFixed(1).replace('.',',')}%</div><div class="abc-c r">${x.cum.toFixed(1).replace('.',',')}%</div><div class="abc-c r">${n(saldo)}</div><div class="abc-c r abc-cob ${st.cls}">${cob===null?'—':cob.toFixed(1).replace('.',',')+' d'}</div></div>`;
+    return `<div class="abc-row${clk}"><div class="abc-c r">${x.rk}</div><div class="abc-nome" title="${opEsc(x.item.descricao||'')}">${opEsc(shortDesc(x.item.descricao||''))}</div><div><span class="abc-pill ${x.cl.toLowerCase()}">${x.cl}</span></div><div class="abc-c r">${n(x.venda)}${x.item.estoque_un?' '+x.item.estoque_un:''}</div>${fat?`<div class="abc-c r">${x.preco?brl(x.valor):'<small>sem preço</small>'}</div>`:''}<div class="abc-c r">${x.pct.toFixed(1).replace('.',',')}%</div><div class="abc-c r">${x.cum.toFixed(1).replace('.',',')}%</div><div class="abc-c r">${n(saldo)}</div><div class="abc-c r abc-cob ${st.cls}">${cob===null?'—':cob.toFixed(1).replace('.',',')+' d'}</div></div>`;
   }).join('');
   const aviso=L.length<3?'<div class="abc-note">Com menos de 3 produtos o setor não recebe classe nos cards.</div>':'';
-  el.innerHTML=`<div class="abc-bar"><label>Setor<select onchange="ABC_sel('setor',this.value)">${opt(setores,ABC_setor)}</select></label><label>Unidade<select onchange="ABC_sel('un',this.value)">${opt(uns,ABC_un)}</select></label></div>
+  el.innerHTML=`<div class="abc-bar"><label>Setor<select onchange="ABC_sel('setor',this.value)">${opt(setores,ABC_setor)}</select></label>${fat?'':`<label>Unidade<select onchange="ABC_sel('un',this.value)">${opt(uns,ABC_un)}</select></label>`}</div>
     <div class="abc-kpis">${kpi('A')}${kpi('B')}${kpi('C')}<div class="abc-kpi">Total<b>${L.length} produtos</b></div></div>
     <div class="abc-chart">${ABC_svg(L)}</div>
-    <div class="abc-grid"><div class="abc-h r">#</div><div class="abc-h">Produto</div><div class="abc-h">Classe</div><div class="abc-h r">Venda/sem</div><div class="abc-h r">% venda</div><div class="abc-h r">Acum.</div><div class="abc-h r">Saldo</div><div class="abc-h r">Cobertura</div>${rows}</div>${aviso}
-    <div class="abc-note">Classe pela venda semanal acumulada no setor: A até 80%, B até 95%, C o restante. Cobertura = saldo (estoque − reserva) ÷ venda diária. Clique em um produto com ponto de reposição para ver o gráfico dele.</div>`;
+    <div class="abc-grid${fat?' fat':''}"><div class="abc-h r">#</div><div class="abc-h">Produto</div><div class="abc-h">Classe</div><div class="abc-h r">Venda/sem</div>${fat?'<div class="abc-h r">Faturamento/sem</div>':''}<div class="abc-h r">${fat?'% fat.':'% venda'}</div><div class="abc-h r">Acum.</div><div class="abc-h r">Saldo</div><div class="abc-h r">Cobertura</div>${rows}</div>${aviso}
+    <div class="abc-note">${fat?`Classe pelo faturamento semanal (venda × último preço de venda) acumulado no setor, somando todas as unidades: A até 80%, B até 95%, C o restante.${semPreco?` ${semPreco} produto(s) sem preço entram com R$ 0 e caem na classe C.`:''}`:ABC_pvEst==='carregando'?'Carregando preços…':'Preços indisponíveis: classe pela venda em quantidade, separada por unidade.'} Cobertura = saldo (estoque − reserva) ÷ venda diária. Clique em um produto com ponto de reposição para ver o gráfico dele.</div>`;
 }
 
 // ─── ENVIAR PARA A OP (a partir do card do Kanban) ────────────────────────────
