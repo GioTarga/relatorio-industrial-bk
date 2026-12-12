@@ -1431,6 +1431,9 @@ body{font-family:var(--font-body);background:var(--cream);color:var(--ink);min-h
 #page-pcp-estoque .fal-perda small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700;margin-bottom:6px}
 #page-pcp-estoque .fp-k b{display:block;font-size:34px;line-height:1.1;color:var(--red);font-variant-numeric:tabular-nums}
 #page-pcp-estoque .fp-k em{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);margin-top:4px}
+#page-pcp-estoque .fp-est{margin-top:12px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;color:var(--ink-soft)}
+#page-pcp-estoque .fp-est b{color:var(--ink);font-size:15px;display:block}
+#page-pcp-estoque .fp-est small{text-transform:none;letter-spacing:0;font-weight:400;font-size:10px;margin:2px 0 0}
 #page-pcp-estoque .fp-chip{display:inline-block;margin-top:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
 #page-pcp-estoque .fp-chip.up{background:var(--bad-bg);color:var(--red)}
 #page-pcp-estoque .fp-chip.dn{background:#e3f1e8;color:#2f7d52}
@@ -20406,7 +20409,7 @@ document.addEventListener('click',e=>{
 // Usa as duas últimas posições de estoque_historico (última importação de cada dia).
 // Demanda = reserva. Falta = demanda − estoque; entra na lista quem tem saldo (estoque − reserva) negativo.
 // Produto sem setor no catálogo cai em REVENDA (getSetor).
-const FALTA={fila:{},carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[],pv:{},perda:[]};
+const FALTA={fila:{},carregado:false,carregando:false,erro:'',d1:'',d0:'',t1:'',t0:'',r1:[],r0:[],mapa:{},cx:{},hist:{},charts:[],pv:{},perda:[],vd:{},vsem:0};
 const FALTA_COLS='tipo,codigo,descricao,familia,estoque,reserva,saldo,un,veio_import,updated_at';
 // Situação contra o dia anterior (mesma regra para todos os cards)
 const FALTA_SIT={corte:'Entrou em Corte',reservado:'Reservado sem Estoque',disp:'Disponível',semmov:'Sem Movimentação'};
@@ -20549,6 +20552,17 @@ async function FALTA_carregarPerda(){
       if(part.length<1000)break;
     }
     FALTA.pv=pv;FALTA.perda=Object.values(dias).sort((x,y)=>x.data<y.data?-1:1);
+    // Venda média diária por produto: últimas 4 semanas fechadas de venda_semanal_historico (semana < segunda-feira da posição atual)
+    FALTA.vd={};FALTA.vsem=0;
+    try{
+      const dt=new Date(FALTA.d1+'T12:00:00');dt.setDate(dt.getDate()-((dt.getDay()+6)%7));
+      const seg=dt.toISOString().slice(0,10);
+      const h=await cli.from('venda_semanal_historico').select('semana,tipo,dados').lt('semana',seg).order('semana',{ascending:false}).limit(40);
+      if(h.error)throw h.error;
+      const por={};(h.data||[]).forEach(r=>{(por[r.tipo]=por[r.tipo]||[]).push(r);});
+      Object.keys(por).forEach(t=>{const ws=por[t].slice(0,4);FALTA.vsem=Math.max(FALTA.vsem,ws.length);
+        ws.forEach(w=>Object.entries(w.dados||{}).forEach(([cod,q])=>{const n=Number(q);if(!(n>0))return;const k=t+'|'+normCod(String(cod));FALTA.vd[k]=(FALTA.vd[k]||0)+n/ws.length/7;}));});
+    }catch(e){FALTA.vd={};FALTA.vsem=0;}
   }catch(e){FALTA.pv={};FALTA.perda=[];}   // sem preço a tela segue normal, só sem os valores em R$
 }
 function FALTA_rs(i){const p=FALTA.pv[normCod(String(i.codigo))];return(i.s1<0&&p)?-i.s1*p:null;}
@@ -20769,9 +20783,17 @@ function FALTA_perdaHtml(c){
   const setores=pl.map(([n,o])=>`<div class="r"><span class="n">${opEsc(n)}</span><span class="b"><i style="width:${Math.max(2,Math.round(o.v/mx*100))}%"></i></span><b>${FALTA_brl(o.v)}</b></div>`).join('');
   const top=[...lista].map(i=>({i,v:FALTA_rs(i)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v).slice(0,3)
     .map(x=>`<span class="fp-top"><b>${FALTA_brl(x.v)}</b> ${opEsc(x.i.descricao.split(' - ')[0].slice(0,30))}</span>`).join('');
+  // Venda provável não realizada: produto zerado × venda média diária (4 semanas fechadas) menos a reserva já contada, × preço. Estimativa.
+  let vp=0,nvp=0,sb=0;
+  if(FALTA.vsem)c.todos.filter(i=>i.e1===0).forEach(i=>{
+    const vd=FALTA.vd[(i.tipo==='FABRICA'?'FAB':'LOJA')+'|'+normCod(String(i.codigo))],pp=FALTA.pv[normCod(String(i.codigo))];
+    if(!vd||!pp){sb++;return;}
+    const ex=Math.max(0,vd-i.d1)*pp;if(ex>0){vp+=ex;nvp++;}});
+  const notaE='Estimativa: para cada produto zerado, venda média diária das últimas '+FALTA.vsem+' semanas fechadas, menos a reserva já contada ao lado, vezes o último preço. Não se soma ao valor acima. Supõe dia inteiro sem estoque e que o preço está na mesma unidade do estoque.';
+  const est=(FALTA.vsem&&nvp)?`<div class="fp-est"><b>+ ${FALTA_brl(vp)}/dia</b> venda provável não realizada <span class="fp-i" title="${opEsc(notaE)}">ⓘ</span><small>estimativa · ${nvp} zerados com histórico · ${sb} sem base de venda</small></div>`:'';
   const nota='Perda = quantidade em falta (reservado − estoque) × último preço de venda do produto. Estimativa do que deixa de ser faturado por falta de produto. O gráfico considera todos os produtos, sem filtros.';
   return `<div class="fal-perda">
-    <div class="fp-k"><small>Reservas Não Atendida <span class="fp-i" title="${opEsc(nota)}">ⓘ</span></small><b>${FALTA_brl(hoje)}</b>${chip}<em>${lista.length} produtos em falta${sem?' · '+sem+' sem preço':''}</em><em>Média ${pr.length} dias: ${FALTA_brl(media)}/dia</em></div>
+    <div class="fp-k"><small>Reservas Não Atendida <span class="fp-i" title="${opEsc(nota)}">ⓘ</span></small><b>${FALTA_brl(hoje)}</b>${chip}<em>${lista.length} produtos em falta${sem?' · '+sem+' sem preço':''}</em><em>Média ${pr.length} dias: ${FALTA_brl(media)}/dia</em>${est}</div>
     <div class="fp-g"><small>Perda por dia</small><div class="fp-cv"><canvas id="falPerdaCv"></canvas></div></div>
     <div class="fp-s"><small>Onde está a perda</small>${setores}</div>
     ${top?`<div class="fp-tops"><small>Maiores perdas</small>${top}</div>`:''}
