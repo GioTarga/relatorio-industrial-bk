@@ -9600,7 +9600,7 @@ function salVendaAviso(c){
   const faixa=sems.length?` (semanas de ${sems.map(fm).join(', ')})`:'';
   h=`<div class="sd-info">Venda semanal = média das últimas ${n} ${n===1?'semana guardada':'semanas guardadas'}${faixa}. O estoque de segurança acompanha essa média a cada relatório de venda carregado.</div>`;
   if(sems.length&&sems[sems.length-1]<esperada)h+=`<div class="sd-aviso">O relatório de venda da semana de ${fm(esperada)} ainda não foi carregado: a última semana guardada é a de ${fm(sems[sems.length-1])}.</div>`;
-  if(n<4)h+=`<div class="sd-aviso">Só há ${n} ${n===1?'semana guardada':'semanas guardadas'}; com 4 a média fica estável.</div>`;
+  if(n<SAL_JANELA)h+=`<div class="sd-aviso">Só há ${n} ${n===1?'semana guardada':'semanas guardadas'}; com ${SAL_JANELA} a média fica estável.</div>`;
   return h;
 }
 async function salCarregarHist(){
@@ -9615,29 +9615,16 @@ async function salCarregarHist(){
   }catch(e){}
   SAL.histCarregando=false;
 }
-// Venda semanal base = média acumulada: o histórico de vendas do período inteiro (venda_periodo_base) mais cada semana guardada depois dele.
-// A semana que já está dentro do período do histórico não entra de novo. Produto novo (a venda recente é muito maior que a média do ano,
-// ou ele nem existe no histórico) usa só as semanas guardadas, para não ser diluído pelos meses em que não vendia.
-// Sem a base carregada, cai para a média das últimas 4 semanas guardadas.
+// Venda semanal base = média das últimas SAL_JANELA semanas guardadas (venda_semanal_historico).
+// Teste retroativo (semanas de 09, 16 e 23/11, produtos do Salgado): a média acumulada do ano prevê 9% (Fábrica) e 14% (Loja)
+// abaixo do vendido; a média de 3 semanas fica a 1% e 6% do vendido, com o mesmo erro absoluto. Produto sem venda nas semanas usa 0.
+const SAL_JANELA=3;
 function salVendaMap(tipo){
   const cur=tipo==='F'?vendaFabMap:vendaLojaMap,t=tipo==='F'?'FAB':'LOJA';
-  const hist=(SAL.hist||[]).filter(h=>h.tipo===t).sort((a,b)=>a.semana<b.semana?-1:1),base=(SAL.base||{})[t];
-  if(base&&base.dados){
-    const fimMs=salMs(base.fim),cobre=h=>salMs(h.semana)+6*864e5<=fimMs,cob=hist.filter(cobre),novas=hist.filter(h=>!cobre(h));
-    const bw=+base.semanas,out={},novos=[],ult=cob.length?cob[cob.length-1]:null;
-    const cods=new Set(Object.keys(base.dados));hist.forEach(h=>Object.keys(h.dados||{}).forEach(c=>cods.add(c)));cods.delete('Material');
-    cods.forEach(c=>{
-      const b=+base.dados[c]||0,sNov=novas.reduce((a,h)=>a+(+(h.dados||{})[c]||0),0),vu=ult?(+(ult.dados||{})[c]||0):0;
-      const recente=hist.reduce((a,h)=>a+(+(h.dados||{})[c]||0),0);
-      if(hist.length&&(recente>0&&(b===0||vu>5*b/bw))){out[c]=recente/hist.length;novos.push(c);}
-      else out[c]=(b+sNov)/(bw+novas.length);
-    });
-    return {map:out,n:bw+novas.length,sems:hist.map(h=>h.semana),novas:novas.map(h=>h.semana),base:{ini:base.ini,fim:base.fim,semanas:bw},novos};
-  }
-  const sem=hist.slice().reverse().slice(0,4);
-  // Sem a base: cada upload semanal de venda grava uma semana e a média é das últimas 4 guardadas.
+  const hist=(SAL.hist||[]).filter(h=>h.tipo===t).sort((a,b)=>a.semana<b.semana?-1:1);
+  const sem=hist.slice().reverse().slice(0,SAL_JANELA);
   if(sem.length>=1){
-    const out={};sem.forEach(h=>Object.keys(h.dados||{}).forEach(c=>{out[c]=(out[c]||0)+(+h.dados[c]||0)/sem.length;}));
+    const out={};sem.forEach(h=>Object.keys(h.dados||{}).forEach(c=>{if(c==='Material')return;out[c]=(out[c]||0)+(+h.dados[c]||0)/sem.length;}));
     return {map:out,n:sem.length,sems:sem.map(h=>h.semana),novas:sem.map(h=>h.semana),base:null,novos:[]};
   }
   return {map:cur||{},n:1,sems:[],novas:[],base:null,novos:[]};
@@ -19377,6 +19364,7 @@ async function sbRestoreCache(){
       localStorage.setItem(LS_KEYS.vendaFab,JSON.stringify(vendaFabMap));
       localStorage.setItem(LS_KEYS.vendaLoja,JSON.stringify(vendaLojaMap));
     }catch(_){}
+    await vendaMediaAplicar();
     if(typeof salRenderAtivo==='function')salRenderAtivo();
     return true;
   }catch(e){return false;}
@@ -19469,6 +19457,30 @@ function allItems(){return[...tagCafe(currentFab||RAW.fabrica),...tagCafe(curren
 function fabItems(){return tagCafe(currentFab||RAW.fabrica);}
 function lojaItems(){return tagCafe(currentLoja||RAW.loja);}
 
+// ─── VENDA SEMANAL ÚNICA PARA TODAS AS TELAS ────────────────────────────────
+// vendaFabMap/vendaLojaMap = média das últimas 3 semanas guardadas (venda_semanal_historico), a mesma regra do dashboard do Salgado.
+// Semanas com total abaixo de 60% da mediana das semanas vizinhas (relatório parcial) ficam de fora. Sem histórico, mantém a última semana carregada.
+const VENDA_JANELA=3;
+async function vendaMediaAplicar(){
+  try{
+    const r=await getSupabaseClient().from('venda_semanal_historico').select('semana,tipo,dados').order('semana',{ascending:false}).limit(40);
+    if(r.error||!r.data||!r.data.length)return false;
+    const tot=d=>Object.values(d||{}).reduce((a,v)=>a+(+v>0?+v:0),0);
+    const med=a=>{const x=[...a].sort((p,q)=>p-q),m=x.length>>1;return x.length?(x.length%2?x[m]:(x[m-1]+x[m])/2):0;};
+    const out={};
+    ['FAB','LOJA'].forEach(t=>{
+      const w=r.data.filter(h=>h.tipo===t).slice(0,VENDA_JANELA+3);
+      if(!w.length)return;
+      const m=med(w.map(h=>tot(h.dados))),ok=w.filter(h=>tot(h.dados)>=0.6*m).slice(0,VENDA_JANELA);
+      if(!ok.length)return;
+      const map={};ok.forEach(h=>Object.entries(h.dados||{}).forEach(([c,q])=>{if(c==='Material')return;const cod=normCod(c)||c;map[cod]=(map[cod]||0)+(+q||0)/ok.length;}));
+      out[t]=map;
+    });
+    if(out.FAB)vendaFabMap=out.FAB;
+    if(out.LOJA)vendaLojaMap=out.LOJA;
+    return true;
+  }catch(e){return false;}
+}
 // ─── FUNÇÕES CENTRAIS DE NEGÓCIO ────────────────────────────────────────────
 // REGRA: availableStock = estoque - reserva  (seguranca NÃO é usado)
 function calculateAvailableStock(item){
@@ -21847,7 +21859,7 @@ function vendaUnicaImportar(file){
       // O histórico semanal alimenta as Curvas de Venda: se o banco recusar, avisa em vez de mostrar sucesso sem gravar.
       Promise.all([nF?sbSaveVendaHist('FAB',mapF,file.name,per.semana):true, nL?sbSaveVendaHist('LOJA',mapL,file.name,per.semana):true]).then(ok=>{
         if(ok.includes(false)){statusEl.style.color='var(--red)';statusEl.textContent+=' · ⚠ NÃO gravou o histórico semanal (confira o login e envie de novo)';}
-        else statusEl.textContent+=' · gravado como semana de '+per.semana.slice(8,10)+'/'+per.semana.slice(5,7);
+        else{statusEl.textContent+=' · gravado como semana de '+per.semana.slice(8,10)+'/'+per.semana.slice(5,7);vendaMediaAplicar().then(()=>{renderAlerts();renderFab();renderLoja();});}
       });
       const now=new Date();
       uploadHistory.unshift({tipo:'VENDA_UNICA',ts:now.toLocaleDateString('pt-BR')+' · '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),total:nF+nL,deficits:0,file:file.name,vendaOnly:false});
