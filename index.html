@@ -30940,43 +30940,105 @@ function PG_paradasEObs(doc, W, y, mats){
   doc.setTextColor(...PG_TEXTO);
 }
 
+// Materiais do SALGADO para a Lavação (levantados linha a linha com o Gio; o Mapa de rendimentos não cobre o Salgado).
+// tela: unidades por tela; cx: unidades por caixa branca (null = 1 por caixa programada).
+const PG_LAV_ARMARIO = 20;   // telas por armário (mesmo armário do Pão Batata, Hambúrgão, Doguinho, Bauru e Esfiha)
+function PG_lavSalgadoRegra(prod){
+  const t = String(prod || '').toUpperCase();
+  if(/EMPADA|BELEM|BELÉM|STRUDEL|CAFE|CAFÉ/.test(t)) return null;
+  if(/HAMBURG/.test(t)) return { mat: 'Tela verde Hamburgão', tela: true, por: 20 };
+  if(/DOGUINHO|BAURU|ESFIHA/.test(t)) return { mat: 'Tela vermelha lisa', tela: true, por: 16 };
+  if(/MINI PASTEL/.test(t)) return { mat: 'Caixa branca', tela: false, por: null };
+  if(/PASTEL P\/ FRITAR/.test(t)) return { mat: 'Caixa branca', tela: false, por: 10 };
+  if(/^PASTEL NATA/.test(t)) return { mat: 'Caixa branca', tela: false, por: 12 };
+  return null;
+}
+const PG_LAV_CARRINHO = 20;  // caixas brancas por carrinho (Fritador, igual ao Croissant)
+// Fritador: minis (crus ou fritos) 3 kg por caixa branca; salgados grandes de 130G 30 por caixa; coxinha 80G 35 por caixa.
+function PG_lavFritadorRegra(prod){
+  const t = String(prod || '').toUpperCase();
+  if(/MASSA PARA CHURROS|PAO DE QUEIJO|PÃO DE QUEIJO/.test(t)) return null;
+  if(/^MINI /.test(t)) return { mat: 'Caixa branca', tela: false, por: 3, kg: true };
+  if(/130\s*G/.test(t)) return { mat: 'Caixa branca', tela: false, por: 30 };
+  if(/\b80\s*G|2X80/.test(t)) return { mat: 'Caixa branca', tela: false, por: 35 };
+  return null;
+}
+function PG_lavSalgado(rows, regraFn){
+  const out = {}, aviso = [];
+  rows.forEach(r => {
+    const g = (regraFn || PG_lavSalgadoRegra)(r.produto); if(!g) return;
+    const q = Number(r.quantidade) || 0; if(!q) return;
+    const u = histNorm(r.unidade || ''), cx = /^cx|^caix/.test(u);
+    let n;
+    if(g.kg){
+      if(!/^kg|^quil/.test(u)){ aviso.push(r.produto); return; }
+      n = Math.ceil(q / g.por);
+    }else if(g.por == null){            // mini pastel: 1 caixa branca por caixa programada
+      if(!cx){ aviso.push(r.produto); return; }
+      n = q;
+    }else{
+      let un = q;
+      if(cx){ const m = String(r.produto).match(/C\/\s*(\d+)\s*UN/i); if(!m){ aviso.push(r.produto); return; } un = q * Number(m[1]); }
+      n = Math.ceil(un / g.por);
+    }
+    const o = out[g.mat] || (out[g.mat] = { q: 0, tela: g.tela }); o.q += n;
+  });
+  return { itens: out, aviso };
+}
 // Folha da LAVAÇÃO: só os materiais de embalagem (caixas e telas) que cada setor vai usar no dia, para o coordenador priorizar a lavagem.
 function PG_folhaLavacao(doc, pag){
   const data = document.getElementById('pgData').value;
-  const blocos = [], total = {};
+  const blocos = [], total = {}, avisos = []; let telasArm = 0;
   PG_SETORES.forEach(s => {
     const rows = PG_porSetor(s).filter(r => Number(r.quantidade) > 0); if(!rows.length) return;
-    const k = PG_matCalc(rows), nomes = Object.keys(k.emb).filter(n => k.emb[n].q > 0); if(!nomes.length) return;
-    blocos.push({ setor: s, itens: nomes.map(n => [PG_matEmbNome(n), k.emb[n].q]) });
-    nomes.forEach(n => { const m = PG_matEmbNome(n); total[m] = (total[m] || 0) + k.emb[n].q; });
+    let itens = [];
+    if(s === 'SALGADO'){
+      const g = PG_lavSalgado(rows);
+      itens = Object.keys(g.itens).map(n => [n, g.itens[n].q, g.itens[n].tela ? 'telas' : 'un', g.itens[n].tela]);
+      g.aviso.forEach(a => avisos.push(a));
+    }else if(s === 'FRITADOR'){
+      const g = PG_lavSalgado(rows, PG_lavFritadorRegra);
+      itens = Object.keys(g.itens).map(n => [n, g.itens[n].q, 'un', false]);
+      const cx = itens.reduce((a, i) => a + i[1], 0);
+      if(cx) itens.push(['Carrinhos', Math.ceil(cx / PG_LAV_CARRINHO), 'carrinhos', false]);
+      g.aviso.forEach(a => avisos.push(a));
+    }else{
+      const k = PG_matCalc(rows);
+      itens = Object.keys(k.emb).filter(n => k.emb[n].q > 0).map(n => [PG_matEmbNome(n), k.emb[n].q, 'un', /tela/i.test(n)]);
+      if(s === 'CROISSANT' && k.carrTot > 0) itens.push(['Carrinhos', Math.ceil(k.carrTot), 'carrinhos', false]);
+    }
+    if(!itens.length) return;
+    blocos.push({ setor: s, itens });
+    itens.forEach(([n, q, un, tela]) => { total[n] = total[n] || { q: 0, un, tela }; total[n].q += q; if(tela && (s === 'SALGADO' || s === 'PÃO BATATA')) telasArm += q; });
   });
   const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  LAVAÇÃO — MATERIAIS DO DIA', 'Programação de produção ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
   doc.text('1. LAVAÇÃO', 12, 31);
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
   doc.text('Data:', 75, 30.5); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), 86, 30.5);
-  doc.setFont('helvetica','normal'); doc.text('Responsável:', 112, 30.5);
-  doc.setDrawColor(...PG_LINHA); doc.line(133, 31, W - 12, 31);
+  const rod = () => { const H = doc.internal.pageSize.getHeight(); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102); doc.text('Informativo — não precisa preencher.', 12, H - 8); doc.text('Folha ' + pag, W - 12, H - 8, { align: 'right' }); doc.setTextColor(...PG_TEXTO); };
   if(!blocos.length){
     doc.setFontSize(10); doc.setTextColor(102,102,102);
     doc.text('Nenhum setor com materiais cadastrados no Mapa de rendimentos para o plano desta data.', 12, 42);
-    doc.setTextColor(...PG_TEXTO); PG_rodape(doc, pag); return pag + 1;
+    doc.setTextColor(...PG_TEXTO); rod(); return pag + 1;
   }
-  const head = [['Material','Quantidade prevista','Lavado','Obs.']];
-  const cab = t => [{ content: t, colSpan: 4, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8.5, cellPadding: 1.4 } }];
+  const head = [['Material','Quantidade prevista']];
+  const cab = t => [{ content: t, colSpan: 2, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8.5, cellPadding: 1.4 } }];
   const body = [];
-  blocos.forEach(b => { body.push(cab(b.setor)); b.itens.forEach(([n, q]) => body.push([n, PG_matF(q, 0) + ' un', '', ''])); });
+  blocos.forEach(b => { body.push(cab(b.setor)); b.itens.forEach(([n, q, un]) => body.push([n, PG_matF(q, 0) + ' ' + un])); });
   body.push(cab('TOTAL DO DIA (todos os setores)'));
-  Object.keys(total).sort((a, b) => total[b] - total[a]).forEach(n => body.push([n, PG_matF(total[n], 0) + ' un', '', '']));
+  Object.keys(total).sort((a, b) => total[b].q - total[a].q).forEach(n => body.push([n, PG_matF(total[n].q, 0) + ' ' + total[n].un]));
+  if(telasArm) body.push([{ content: 'Armários (telas do Salgado + Pão Batata, ' + PG_LAV_ARMARIO + ' telas por armário)', styles: { fontStyle: 'bold' } }, { content: PG_matF(Math.ceil(telasArm / PG_LAV_ARMARIO), 0) + ' armários (' + PG_matF(telasArm, 0) + ' telas)', styles: { halign: 'center', fontStyle: 'bold' } }]);
   doc.autoTable(PG_estiloTabela({
     startY: 35, margin: { left: 12, right: 12 }, head, body,
     styles: { fontSize: 9, cellPadding: 1.8, lineColor: PG_LINHA, lineWidth: 0.2 },
-    columnStyles: { 0:{cellWidth:'auto',fontStyle:'bold'}, 1:{cellWidth:48,halign:'center',fontStyle:'bold'}, 2:{cellWidth:24}, 3:{cellWidth:70} }
+    columnStyles: { 0:{cellWidth:'auto',fontStyle:'bold'}, 1:{cellWidth:60,halign:'center',fontStyle:'bold'} }
   }));
   doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
-  doc.text('Quantidades estimadas pelo Mapa de rendimentos. Só aparecem setores com caixas/telas cadastradas (hoje: Croissant e Pão Batata).', 12, doc.lastAutoTable.finalY + 5);
+  doc.text('Quantidades estimadas pelo Mapa de rendimentos. Só aparecem setores com caixas/telas cadastradas (Croissant, Pão Batata, Salgado e Fritador). Fritador: 20 caixas por carrinho.', 12, doc.lastAutoTable.finalY + 5);
+  if(avisos.length) doc.text('Sem conversão (conferir): ' + avisos.join('; ').slice(0, 170), 12, doc.lastAutoTable.finalY + 9);
   doc.setTextColor(...PG_TEXTO);
-  PG_rodape(doc, pag);
+  rod();
   return pag + 1;
 }
 
