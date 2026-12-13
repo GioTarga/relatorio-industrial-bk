@@ -30904,16 +30904,17 @@ function PG_rodape(doc, pag){
   doc.text('Folha ' + pag + '  ·  Líder (assinatura): ______________________________', W - 12, H - 8, { align: 'right' });
   doc.setTextColor(...PG_TEXTO);
 }
-function PG_matCols(mats){ return mats && mats.length > 16 ? 3 : 2; }
-function PG_matAltura(mats){ return mats && mats.length ? 14 + 4 * Math.ceil(mats.length / PG_matCols(mats)) : 0; }
+var PG_nivel = 0;   // nível de compactação da folha (0 = normal; sobe até a folha caber em 1 página)
+function PG_matCols(mats){ return mats && (mats.length > 16 || (PG_nivel >= 2 && mats.length > 8)) ? 3 : 2; }
+function PG_matAltura(mats){ return mats && mats.length ? 14 + [4,3.4,3,2.6][PG_nivel] * Math.ceil(mats.length / PG_matCols(mats)) : 0; }
 function PG_paradasEObs(doc, W, y, mats){
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
   doc.text('2. PRODUÇÕES EXTRAS', 12, y + 4);
   doc.autoTable(PG_estiloTabela({
     startY: y + 6, margin: { left: 12, right: 12 },
     head: [['Produto','Justificativa da produção','Início','Fim','Total produzido']],
-    body: [['','','','',''],['','','','',''],['','','','','']],
-    styles: { fontSize: 8, cellPadding: 2.6, lineColor: PG_LINHA, lineWidth: 0.2 },
+    body: [['','','','',''],['','','','',''],['','','','','']].slice(0, [3,2,2,1][PG_nivel]),
+    styles: { fontSize: 8, cellPadding: [2.6,1.8,1.2,1][PG_nivel], lineColor: PG_LINHA, lineWidth: 0.2 },
     columnStyles: { 0:{cellWidth:70}, 1:{cellWidth:'auto'}, 2:{cellWidth:20}, 3:{cellWidth:20}, 4:{cellWidth:30} }
   }));
   let y2 = doc.lastAutoTable.finalY + 6;
@@ -30928,7 +30929,7 @@ function PG_paradasEObs(doc, W, y, mats){
       startY: y2 + 5, margin: { left: 12, right: 12 },
       head: [head],
       body,
-      styles: { fontSize: 6.8, cellPadding: 0.9, lineColor: PG_LINHA, lineWidth: 0.2 },
+      styles: { fontSize: [6.8,6.6,6.3,6][PG_nivel], cellPadding: [0.9,0.7,0.5,0.4][PG_nivel], lineColor: PG_LINHA, lineWidth: 0.2 },
       columnStyles: cs
     }));
     y2 = doc.lastAutoTable.finalY + 5; num = 4;
@@ -31043,7 +31044,24 @@ function PG_folhaLavacao(doc, pag){
 }
 
 // Folha de apontamento de um setor (paisagem). modo 'destino' = Bate Pão (mostra destino no lugar da máquina)
+// Tenta a folha em páginas de teste e usa o menor nível de compactação que cabe em 1 página.
 function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
+  if(!PG_porSetor(setor).length) return pag;
+  let usar = 3;
+  for(let n = 0; n <= 3; n++){
+    PG_nivel = n;
+    try{
+      const t = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+      const antes = t.getNumberOfPages();
+      PG_folhaSetorRender(t, setor, nomeTela, modo, pag);
+      if(t.getNumberOfPages() === antes + 1){ usar = n; break; }
+    }catch(e){ usar = 0; break; }
+  }
+  PG_nivel = usar;
+  try{ return PG_folhaSetorRender(doc, setor, nomeTela, modo, pag); }
+  finally{ PG_nivel = 0; }
+}
+function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
   const linhas = PG_porSetor(setor); if(!linhas.length) return pag;
   const data = document.getElementById('pgData').value;
   const rec = PG_RECHEIO.includes(setor);
@@ -31060,12 +31078,12 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
       [{ content:'Cód.', rowSpan:2 }, { content:'Produto', rowSpan:2 }, { content:'Máquina / turno', rowSpan:2 }, { content:'1ª RODADA', colSpan:4, styles:{ halign:'center' } }, { content:'2ª RODADA', colSpan:4, styles:{ halign:'center' } }, { content:'Pessoas', rowSpan:2 }],
       h2.concat(h2)
     ];
-    const body2 = linhas.map(r => [r.codigo || '', r.produto, (r.maquina || '-') + (r.observacao ? '\nOBS: ' + r.observacao : ''), pl(r, 1), '', ':', ':', pl(r, 2), '', ':', ':', '']);
+    const body2 = linhas.map(r => [r.codigo || '', r.produto + (r.observacao ? '\nOBS: ' + r.observacao : ''), (r.maquina || '-'), pl(r, 1), '', ':', ':', pl(r, 2), '', ':', ':', '']);
     const pl_ = { halign:'center', fontStyle:'bold', fontSize:8.5 }, hr = { halign:'center', textColor:[136,136,136] };
     const cs2 = { 0:{cellWidth:16,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:24,textColor:[85,85,85],fontSize:7.2},
       3:Object.assign({cellWidth:20}, pl_), 4:{cellWidth:20}, 5:Object.assign({cellWidth:13}, hr), 6:Object.assign({cellWidth:13}, hr),
       7:Object.assign({cellWidth:20}, pl_), 8:{cellWidth:20}, 9:Object.assign({cellWidth:13}, hr), 10:Object.assign({cellWidth:13}, hr), 11:{cellWidth:18} };
-    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, bodyStyles: { minCellHeight: Math.max(7, Math.min(9, (210 - 35 - 16 - 62 - PG_matAltura(PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null)) / linhas.length)) } }));
+    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 16 - 62 - PG_matAltura(PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null)) / linhas.length)) } }));
     PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null);
     PG_rodape(doc, pag);
     return pag + 1;
@@ -31080,7 +31098,7 @@ function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   });
   const cs = { 0:{cellWidth:20,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:38,textColor:[85,85,85],fontSize:7.2}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:9}, 4:{cellWidth:24}, 5:{cellWidth:16}, 6:{cellWidth:15,halign:'center',textColor:[136,136,136]}, 7:{cellWidth:15,halign:'center',textColor:[136,136,136]} };
   if(rec) cs[8] = { cellWidth:18 };
-  doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, bodyStyles: { minCellHeight: Math.max(7, Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
+  doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
   PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null);
   PG_rodape(doc, pag);
   return pag + 1;
