@@ -5036,6 +5036,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="pg-export no-print" id="pgExport">
       <button class="pg-btn primary" onclick="PG_exportar('tudo')">Tudo em 1 PDF</button>
       <button class="pg-btn" onclick="PG_exportar('setores')">Folhas dos setores</button>
+      <button class="pg-btn" onclick="PG_exportar('lav')">Lavação</button>
       <button class="pg-btn" onclick="PG_exportar('verso')">Verso (paradas)</button>
       <button class="pg-btn" onclick="PG_exportar('bate')">Bate Pão</button>
       <button class="pg-btn" onclick="PG_exportar('emb')">Embalagem</button>
@@ -30939,6 +30940,46 @@ function PG_paradasEObs(doc, W, y, mats){
   doc.setTextColor(...PG_TEXTO);
 }
 
+// Folha da LAVAÇÃO: só os materiais de embalagem (caixas e telas) que cada setor vai usar no dia, para o coordenador priorizar a lavagem.
+function PG_folhaLavacao(doc, pag){
+  const data = document.getElementById('pgData').value;
+  const blocos = [], total = {};
+  PG_SETORES.forEach(s => {
+    const rows = PG_porSetor(s).filter(r => Number(r.quantidade) > 0); if(!rows.length) return;
+    const k = PG_matCalc(rows), nomes = Object.keys(k.emb).filter(n => k.emb[n].q > 0); if(!nomes.length) return;
+    blocos.push({ setor: s, itens: nomes.map(n => [PG_matEmbNome(n), k.emb[n].q]) });
+    nomes.forEach(n => { const m = PG_matEmbNome(n); total[m] = (total[m] || 0) + k.emb[n].q; });
+  });
+  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  LAVAÇÃO — MATERIAIS DO DIA', 'Programação de produção ' + PG_dataTxt(data));
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
+  doc.text('1. LAVAÇÃO', 12, 31);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  doc.text('Data:', 75, 30.5); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), 86, 30.5);
+  doc.setFont('helvetica','normal'); doc.text('Responsável:', 112, 30.5);
+  doc.setDrawColor(...PG_LINHA); doc.line(133, 31, W - 12, 31);
+  if(!blocos.length){
+    doc.setFontSize(10); doc.setTextColor(102,102,102);
+    doc.text('Nenhum setor com materiais cadastrados no Mapa de rendimentos para o plano desta data.', 12, 42);
+    doc.setTextColor(...PG_TEXTO); PG_rodape(doc, pag); return pag + 1;
+  }
+  const head = [['Material','Quantidade prevista','Lavado','Obs.']];
+  const cab = t => [{ content: t, colSpan: 4, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8.5, cellPadding: 1.4 } }];
+  const body = [];
+  blocos.forEach(b => { body.push(cab(b.setor)); b.itens.forEach(([n, q]) => body.push([n, PG_matF(q, 0) + ' un', '', ''])); });
+  body.push(cab('TOTAL DO DIA (todos os setores)'));
+  Object.keys(total).sort((a, b) => total[b] - total[a]).forEach(n => body.push([n, PG_matF(total[n], 0) + ' un', '', '']));
+  doc.autoTable(PG_estiloTabela({
+    startY: 35, margin: { left: 12, right: 12 }, head, body,
+    styles: { fontSize: 9, cellPadding: 1.8, lineColor: PG_LINHA, lineWidth: 0.2 },
+    columnStyles: { 0:{cellWidth:'auto',fontStyle:'bold'}, 1:{cellWidth:48,halign:'center',fontStyle:'bold'}, 2:{cellWidth:24}, 3:{cellWidth:70} }
+  }));
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
+  doc.text('Quantidades estimadas pelo Mapa de rendimentos. Só aparecem setores com caixas/telas cadastradas (hoje: Croissant e Pão Batata).', 12, doc.lastAutoTable.finalY + 5);
+  doc.setTextColor(...PG_TEXTO);
+  PG_rodape(doc, pag);
+  return pag + 1;
+}
+
 // Folha de apontamento de um setor (paisagem). modo 'destino' = Bate Pão (mostra destino no lugar da máquina)
 function PG_folhaSetor(doc, setor, nomeTela, modo, pag){
   const linhas = PG_porSetor(setor); if(!linhas.length) return pag;
@@ -31199,6 +31240,7 @@ function PG_paginaPrioridades(doc, pag){
 
 const PG_VERSOES = {
   setores: { rotulo: 'Folhas dos setores', arq: 'folhas-setores' },
+  lav:     { rotulo: 'Lavação',             arq: 'lavacao' },
   bate:    { rotulo: 'Bate Pão',            arq: 'bate-pao' },
   emb:     { rotulo: 'Embalagem',           arq: 'embalagem' },
   qc:      { rotulo: 'Química e Cozinha',   arq: 'quimica-cozinha' },
@@ -31207,7 +31249,8 @@ const PG_VERSOES = {
   prio:    { rotulo: 'Prioridades da Embalagem', arq: 'prioridades-embalagem' }
 };
 function PG_montar(doc, chave, pag){
-  if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); }); pag = PG_paginaVerso(doc, pag); }
+  if(chave === 'lav') pag = PG_folhaLavacao(doc, pag);
+  if(chave === 'setores'){ pag = PG_folhaLavacao(doc, pag); PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); }); pag = PG_paginaVerso(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
   if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
@@ -31223,9 +31266,11 @@ async function PG_exportar(chave){
   if(!PG_linhasValidas().length){ alert('Não há produtos programados nesta data.'); return; }
   const data = document.getElementById('pgData').value;
   if(chave === 'prio' && !PG_prioLista.length){ alert('A lista de prioridades está vazia.'); return; }
+  await PG_carregarMat();
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   let pag = 1;
   if(chave === 'tudo'){
+    pag = PG_folhaLavacao(doc, pag);
     PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
     pag = PG_paginaVerso(doc, pag);
     ['emb','qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
