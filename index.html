@@ -4712,17 +4712,8 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div id="periodoStatus" style="font-size:11px;color:var(--ink-soft);align-self:flex-end;padding-bottom:2px"></div>
       </div>
     </div>
-    <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">ESTOQUE 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo · Fábrica + Loja; 1 arquivo, o sistema separa pelo grupo)</span></div>
-      <div class="upload-card" id="cardUnico" ondragover="event.preventDefault()" ondrop="handleDrop(event,'UNICO')">
-        <div class="upload-icon">📦</div>
-        <div class="upload-title" id="unicoFileName">Posicao_EstoquePC1_Geral.xlsx</div>
-        <div class="upload-sub" id="unicoStatus">Grupo: LINHA PAES até LOJA DE FABRICA · exportado do CIGAM 11</div>
-        <input type="file" id="inputUnico" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this,'UNICO')">
-        <button class="upload-btn" onclick="document.getElementById('inputUnico').click()">📂 Selecionar arquivo</button>
-      </div>
-    </div>
-    <div style="max-width:760px;margin-bottom:14px">
+    <div class="up-par" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
       <div class="bk-st-31">ESTOQUE 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó · upload diário, o arquivo novo substitui o anterior; aparece na coluna Chapecó do Kanban)</span></div>
       <div class="upload-card" id="cardChapeco" ondragover="event.preventDefault()" ondrop="handleDrop(event,'CHAPECO')">
         <div class="upload-icon">🚚</div>
@@ -4732,7 +4723,19 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <button class="upload-btn" onclick="document.getElementById('inputChapeco').click()">📂 Selecionar arquivo</button>
       </div>
     </div>
-    <div style="max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
+      <div class="bk-st-31">ESTOQUE 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo · Fábrica + Loja; 1 arquivo, o sistema separa pelo grupo)</span></div>
+      <div class="upload-card" id="cardUnico" ondragover="event.preventDefault()" ondrop="handleDrop(event,'UNICO')">
+        <div class="upload-icon">📦</div>
+        <div class="upload-title" id="unicoFileName">Posicao_EstoquePC1_Geral.xlsx</div>
+        <div class="upload-sub" id="unicoStatus">Grupo: LINHA PAES até LOJA DE FABRICA · exportado do CIGAM 11</div>
+        <input type="file" id="inputUnico" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this,'UNICO')">
+        <button class="upload-btn" onclick="document.getElementById('inputUnico').click()">📂 Selecionar arquivo</button>
+      </div>
+    </div>
+    </div>
+    <div class="up-par" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
       <div class="bk-st-31">VENDA SEMANAL 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó · alimenta Venda/sem e dias de cobertura na coluna Chapecó)</span></div>
       <div class="upload-card" id="cardVendaChapeco" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_CHAPECO')">
         <div class="upload-icon">📈</div>
@@ -4742,7 +4745,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <button class="upload-btn" onclick="document.getElementById('inputVendaChapeco').click()">📂 Selecionar arquivo</button>
       </div>
     </div>
-    <div style="max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
       <div class="bk-st-31">VENDA SEMANAL 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo · 1 arquivo; o sistema separa Fábrica e Loja)</span></div>
       <div class="upload-card" id="cardVendaUnica" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_UNICA')">
         <div class="upload-icon">📊</div>
@@ -4752,7 +4755,9 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <button class="upload-btn" onclick="document.getElementById('inputVendaUnica').click()">📂 Selecionar arquivo</button>
       </div>
     </div>
-    <div style="max-width:760px;margin-bottom:14px">
+    </div>
+    <div class="up-par" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
       <div class="bk-st-31">VENDA DIÁRIA 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó; relatório de 1 dia só, grava venda e preço do dia)</span></div>
       <div class="upload-card" id="cardVendaDiaria_001" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_DIARIA_001')">
         <div class="upload-icon">📅</div>
@@ -4762,7 +4767,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <button class="upload-btn" onclick="document.getElementById('inputVendaDiaria_001').click()">📂 Selecionar arquivo</button>
       </div>
     </div>
-    <div style="max-width:760px;margin-bottom:14px">
+    <div style="min-width:0">
       <div class="bk-st-31">VENDA DIÁRIA 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo; relatório de 1 dia só, grava venda e preço do dia)</span></div>
       <div class="upload-card" id="cardVendaDiaria" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_DIARIA')">
         <div class="upload-icon">📅</div>
@@ -4771,6 +4776,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <input type="file" id="inputVendaDiaria" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this,'VENDA_DIARIA')">
         <button class="upload-btn" onclick="document.getElementById('inputVendaDiaria').click()">📂 Selecionar arquivo</button>
       </div>
+    </div>
     </div>
     <div style="margin-top:14px;max-width:760px">
       <button onclick="limparDadosImportados()" class="bk-st-32" id="btnLimparDados">🗑 Limpar Dados</button>
