@@ -4752,6 +4752,16 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <button class="upload-btn" onclick="document.getElementById('inputVendaUnica').click()">📂 Selecionar arquivo</button>
       </div>
     </div>
+    <div style="max-width:760px;margin-bottom:14px">
+      <div class="bk-st-31">Vendas — Diária <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(relatório de 1 dia só; grava venda e preço do dia)</span></div>
+      <div class="upload-card" id="cardVendaDiaria" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_DIARIA')">
+        <div class="upload-icon">📅</div>
+        <div class="upload-title" id="vendaDiariaFileName">Vendas_ProdutoPC1_Dia.xlsx</div>
+        <div class="upload-sub" id="vendaDiariaStatus">Mesmo relatório de vendas do CIGAM, com período de um único dia</div>
+        <input type="file" id="inputVendaDiaria" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this,'VENDA_DIARIA')">
+        <button class="upload-btn" onclick="document.getElementById('inputVendaDiaria').click()">📂 Selecionar arquivo</button>
+      </div>
+    </div>
     <div style="margin-top:14px;max-width:760px">
       <button onclick="limparDadosImportados()" class="bk-st-32" id="btnLimparDados">🗑 Limpar Dados</button>
       <span style="font-size:10px;color:var(--ink-soft);margin-left:10px">Remove todos os dados importados da tela</span>
@@ -21799,7 +21809,7 @@ function limparDadosImportados(){
   if(vuS){vuS.textContent='Exportado do CIGAM 11';vuS.style.color='';}
   if(vuC)vuC.style.borderColor='';
   // Limpar file inputs
-  ['inputUnico','inputVendaUnica','inputChapeco','inputVendaChapeco'].forEach(id=>{
+  ['inputUnico','inputVendaUnica','inputVendaDiaria','inputChapeco','inputVendaChapeco'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   // Limpar importPreview e history
@@ -21874,10 +21884,79 @@ function vendaUnicaImportar(file){
   reader.readAsArrayBuffer(file);
 }
 
+// Vendas diárias: relatório do CIGAM com período de UM dia. Grava em vendas_diarias (venda + preço do dia);
+// não mexe no histórico semanal nem nos mapas de venda das telas.
+function vendaDiariaImportar(file){
+  const nameEl=document.getElementById('vendaDiariaFileName'),statusEl=document.getElementById('vendaDiariaStatus'),cardEl=document.getElementById('cardVendaDiaria');
+  nameEl.textContent=file.name;statusEl.style.color='';cardEl.style.borderColor='';statusEl.textContent='⏳ Lendo arquivo...';
+  const reader=new FileReader();
+  reader.onload=async ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'array',cellText:true});
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null,raw:false});
+      let hi=-1;
+      for(let i=0;i<Math.min(15,rows.length);i++){if(rows[i]&&(rows[i][0]||'').toString().toLowerCase().trim()==='material'){hi=i;break;}}
+      if(hi<0)hi=4;
+      const header=rows[hi].map(h=>h?h.toString().trim():'');
+      const iQtd=findCol(header,['qtde ite','qtde','quantidade','quant']);
+      if(iQtd<0)throw new Error('coluna Qtde não encontrada');
+      const iPreco=header.findIndex(h=>/pre[cç]o|unit/i.test(h||''));
+      const iValor=header.findIndex(h=>/valor/i.test(h||'')&&!/unit/i.test(h||''));
+      const iPct=header.findIndex(h=>/%|partic/i.test(h||''));
+      // Data: período do cabeçalho tem de ser um dia só.
+      const per=vendaSemanaDoArquivo(rows,hi);
+      if(per.origem!=='período do arquivo')throw new Error('não achei o período no cabeçalho do arquivo');
+      const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      if(iso(per.ini)!==iso(per.fim))throw new Error('o período é de '+per.ini.toLocaleDateString('pt-BR')+' a '+per.fim.toLocaleDateString('pt-BR')+' — extraia o relatório de um dia só (ou use o card semanal)');
+      const dia=iso(per.ini);
+      const hoje=iso(new Date());
+      if(dia>hoje)throw new Error('data '+dia.split('-').reverse().join('/')+' é futura');
+      const m={};let ignor=0;
+      for(let i=hi+1;i<rows.length;i++){
+        const r=rows[i];if(!r||r.every(c=>c==null||c===''))continue;
+        const cod=(r[0]||'').toString().trim();if(!cod||/^(total|qtde|material)/i.test(cod))continue;
+        const q=parseNumOrNull(r[iQtd]);
+        if(r[iQtd]==null||r[iQtd]===''||q===null||isNaN(q)){continue;} // linhas de grupo/subtotal
+        const pr=iPreco>=0?parseNumOrNull(r[iPreco]):null;
+        const vl=iValor>=0?parseNumOrNull(r[iValor]):null;
+        const pc=iPct>=0?parseNumOrNull(r[iPct]):null;
+        const e=m[cod]||(m[cod]={codigo_material:cod,descricao:'',qtde:0,valor:0,temValor:false,preco:null,pct:0,temPct:false});
+        e.descricao=e.descricao||(r[1]!=null?String(r[1]).replace(/\s+/g,' ').trim():'');
+        e.qtde+=q;
+        if(vl!=null&&!isNaN(vl)){e.valor+=vl;e.temValor=true;}
+        if(pr!=null&&!isNaN(pr)&&pr>0)e.preco=pr;
+        if(pc!=null&&!isNaN(pc)){e.pct+=pc;e.temPct=true;}
+      }
+      const lista=Object.values(m).map(e=>{
+        const valor=e.temValor?Math.round(e.valor*100)/100:null;
+        const preco=e.preco!=null?e.preco:(valor!=null&&e.qtde>0?Math.round(valor/e.qtde*10000)/10000:null);
+        return {data:dia,unidade:'002',codigo_material:e.codigo_material,descricao:e.descricao||null,preco_unitario:preco,qtde_vendida:Math.round(e.qtde*10000)/10000,valor_nota:valor,pct_participacao:e.temPct?e.pct:null,dia_parcial:dia===hoje,atualizado_em:new Date().toISOString()};
+      });
+      if(!lista.length)throw new Error('nenhuma linha de venda encontrada');
+      const cli=getSupabaseClient();
+      for(let i=0;i<lista.length;i+=200){
+        const r=await cli.from('vendas_diarias').upsert(lista.slice(i,i+200),{onConflict:'data,unidade,codigo_material'});
+        if(r&&r.error)throw new Error('banco recusou: '+r.error.message+(/row-level|policy|permission/i.test(r.error.message)?' (falta liberar gravação na tabela vendas_diarias)':''));
+      }
+      const tot=lista.reduce((a,x)=>a+(x.valor_nota||0),0);
+      const semPreco=lista.filter(x=>!(x.preco_unitario>0)).length;
+      const now=new Date();
+      uploadHistory.unshift({tipo:'VENDA_DIARIA',ts:now.toLocaleDateString('pt-BR')+' · '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),total:lista.length,deficits:0,file:file.name,vendaOnly:false});
+      renderUploadHistory();
+      statusEl.style.color='var(--good)';
+      statusEl.textContent=`✅ Dia ${dia.slice(8,10)}/${dia.slice(5,7)} gravado · ${lista.length} produtos`+(tot?` · R$ ${tot.toLocaleString('pt-BR',{maximumFractionDigits:0})}`:'')+(semPreco?` · ⚠ ${semPreco} sem preço`:'')+(dia===hoje?' · dia parcial (hoje)':'');
+      cardEl.style.borderColor='var(--good)';
+      if(typeof ABC_pvEst!=="undefined")ABC_pvEst="";
+    }catch(err){statusEl.style.color='var(--red)';statusEl.textContent='❌ '+err.message;}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
 function processFile(file,tipo){
   if(tipo==='CHAPECO'){chapecoImportar(file);return;}
   if(tipo==='VENDA_CHAPECO'){chapecoVendaImportar(file);return;}
   if(tipo==='VENDA_UNICA'){vendaUnicaImportar(file);return;}
+  if(tipo==='VENDA_DIARIA'){vendaDiariaImportar(file);return;}
   const _pre=tipo==='FABRICA'?'fab':tipo==='UNICO'?'unico':'loja';
   const statusEl=document.getElementById(_pre+'Status');
   const nameEl=document.getElementById(_pre+'FileName');
@@ -22097,8 +22176,8 @@ function renderUploadHistory(){
   const el=document.getElementById('uploadHistory');
   if(!uploadHistory.length){el.innerHTML='<div class="history-row" style="color:#a0a0a0;font-style:italic">Nenhum arquivo importado ainda.</div>';return;}
   el.innerHTML=uploadHistory.map(h=>{
-    const cor=h.tipo==='FABRICA'?'#6B1111':h.tipo==='LOJA'?'#2b6cb0':h.tipo==='VENDA_FAB'||h.tipo==='VENDA_LOJA'||h.tipo==='VENDA_UNICA'?'#4b6b2d':'#666';
-    const label=h.tipo==='VENDA_FAB'?'VENDA FAB':h.tipo==='VENDA_LOJA'?'VENDA LOJA':h.tipo==='UNICO'?'FÁBRICA + LOJA':h.tipo==='VENDA_UNICA'?'VENDA FAB + LOJA':h.tipo;
+    const cor=h.tipo==='FABRICA'?'#6B1111':h.tipo==='LOJA'?'#2b6cb0':h.tipo==='VENDA_FAB'||h.tipo==='VENDA_LOJA'||h.tipo==='VENDA_UNICA'||h.tipo==='VENDA_DIARIA'?'#4b6b2d':'#666';
+    const label=h.tipo==='VENDA_FAB'?'VENDA FAB':h.tipo==='VENDA_LOJA'?'VENDA LOJA':h.tipo==='UNICO'?'FÁBRICA + LOJA':h.tipo==='VENDA_UNICA'?'VENDA FAB + LOJA':h.tipo==='VENDA_DIARIA'?'VENDA DIÁRIA':h.tipo;
     return `<div class="history-row">
       <span style="color:${cor};font-weight:700;font-size:10px">${label}</span>
       ${h.ts} · ${h.total} produtos
