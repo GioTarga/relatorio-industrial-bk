@@ -4713,7 +4713,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </div>
     </div>
     <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">Estoque único — Fábrica + Loja <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(1 arquivo; o sistema separa pelo grupo)</span></div>
+      <div class="bk-st-31">ESTOQUE 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo · Fábrica + Loja; 1 arquivo, o sistema separa pelo grupo)</span></div>
       <div class="upload-card" id="cardUnico" ondragover="event.preventDefault()" ondrop="handleDrop(event,'UNICO')">
         <div class="upload-icon">📦</div>
         <div class="upload-title" id="unicoFileName">Posicao_EstoquePC1_Geral.xlsx</div>
@@ -4723,7 +4723,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </div>
     </div>
     <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">Estoque CD Chapecó <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(upload diário · o arquivo novo substitui o anterior; aparece na coluna Chapecó do Kanban)</span></div>
+      <div class="bk-st-31">ESTOQUE 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó · upload diário, o arquivo novo substitui o anterior; aparece na coluna Chapecó do Kanban)</span></div>
       <div class="upload-card" id="cardChapeco" ondragover="event.preventDefault()" ondrop="handleDrop(event,'CHAPECO')">
         <div class="upload-icon">🚚</div>
         <div class="upload-title" id="chapecoFileName">Posicao_EstoquePC1_Chapec_.xlsx</div>
@@ -4733,7 +4733,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </div>
     </div>
     <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">Vendas — CD Chapecó <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(venda semanal · alimenta Venda/sem e dias de cobertura na coluna Chapecó)</span></div>
+      <div class="bk-st-31">VENDA SEMANAL 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó · alimenta Venda/sem e dias de cobertura na coluna Chapecó)</span></div>
       <div class="upload-card" id="cardVendaChapeco" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_CHAPECO')">
         <div class="upload-icon">📈</div>
         <div class="upload-title" id="vendaChapecoFileName">Vendas_ProdutoPC1_Venda.Chapec_.xlsx</div>
@@ -4743,7 +4743,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </div>
     </div>
     <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">Vendas — Fábrica + Loja <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(1 arquivo; o sistema separa Fábrica e Loja)</span></div>
+      <div class="bk-st-31">VENDA SEMANAL 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo · 1 arquivo; o sistema separa Fábrica e Loja)</span></div>
       <div class="upload-card" id="cardVendaUnica" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_UNICA')">
         <div class="upload-icon">📊</div>
         <div class="upload-title" id="vendaUnicaFileName">Vendas_ProdutoPC1_Geral.xlsx</div>
@@ -4753,7 +4753,17 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </div>
     </div>
     <div style="max-width:760px;margin-bottom:14px">
-      <div class="bk-st-31">Vendas — Diária <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(relatório de 1 dia só; grava venda e preço do dia)</span></div>
+      <div class="bk-st-31">VENDA DIÁRIA 001 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(CD Chapecó; relatório de 1 dia só, grava venda e preço do dia)</span></div>
+      <div class="upload-card" id="cardVendaDiaria_001" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_DIARIA_001')">
+        <div class="upload-icon">📅</div>
+        <div class="upload-title" id="vendaDiaria_001FileName">Vendas_ProdutoPC1_Dia_Chapec_.xlsx</div>
+        <div class="upload-sub" id="vendaDiaria_001Status">Mesmo relatório de vendas do CIGAM, com período de um único dia</div>
+        <input type="file" id="inputVendaDiaria_001" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this,'VENDA_DIARIA_001')">
+        <button class="upload-btn" onclick="document.getElementById('inputVendaDiaria_001').click()">📂 Selecionar arquivo</button>
+      </div>
+    </div>
+    <div style="max-width:760px;margin-bottom:14px">
+      <div class="bk-st-31">VENDA DIÁRIA 002 <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)">(Porto Belo; relatório de 1 dia só, grava venda e preço do dia)</span></div>
       <div class="upload-card" id="cardVendaDiaria" ondragover="event.preventDefault()" ondrop="handleDrop(event,'VENDA_DIARIA')">
         <div class="upload-icon">📅</div>
         <div class="upload-title" id="vendaDiariaFileName">Vendas_ProdutoPC1_Dia.xlsx</div>
@@ -20565,7 +20575,7 @@ async function FALTA_carregarPerda(){
   try{
     const cli=getSupabaseClient(),pv={};
     const add=(rows)=>(rows||[]).forEach(r=>{const k=normCod(String(r.codigo_material||''));if(k&&!(k in pv)&&Number(r.preco_unitario)>0)pv[k]=Number(r.preco_unitario);});
-    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
+    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').eq('unidade','002').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
     if(a.error)throw a.error;add(a.data);
     const b=await cli.from('vendas_semanais').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data_fim',{ascending:false}).limit(2000);
     if(!b.error)add(b.data);
@@ -21077,7 +21087,7 @@ async function ABC_precos(){
   try{
     const cli=getSupabaseClient(),pv={};
     const add=rows=>(rows||[]).forEach(r=>{const k=normCod(String(r.codigo_material||''));if(k&&!(k in pv)&&Number(r.preco_unitario)>0)pv[k]=Number(r.preco_unitario);});
-    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
+    const a=await cli.from('vendas_diarias').select('codigo_material,preco_unitario').eq('unidade','002').gt('preco_unitario',0).order('data',{ascending:false}).limit(2000);
     if(a.error)throw a.error;add(a.data);
     const b=await cli.from('vendas_semanais').select('codigo_material,preco_unitario').gt('preco_unitario',0).order('data_fim',{ascending:false}).limit(2000);
     if(!b.error)add(b.data);
@@ -21809,7 +21819,7 @@ function limparDadosImportados(){
   if(vuS){vuS.textContent='Exportado do CIGAM 11';vuS.style.color='';}
   if(vuC)vuC.style.borderColor='';
   // Limpar file inputs
-  ['inputUnico','inputVendaUnica','inputVendaDiaria','inputChapeco','inputVendaChapeco'].forEach(id=>{
+  ['inputUnico','inputVendaUnica','inputVendaDiaria','inputVendaDiaria_001','inputChapeco','inputVendaChapeco'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   // Limpar importPreview e history
@@ -21886,8 +21896,9 @@ function vendaUnicaImportar(file){
 
 // Vendas diárias: relatório do CIGAM com período de UM dia. Grava em vendas_diarias (venda + preço do dia);
 // não mexe no histórico semanal nem nos mapas de venda das telas.
-function vendaDiariaImportar(file){
-  const nameEl=document.getElementById('vendaDiariaFileName'),statusEl=document.getElementById('vendaDiariaStatus'),cardEl=document.getElementById('cardVendaDiaria');
+function vendaDiariaImportar(file,unid){
+  unid=unid||'002';const suf=unid==='001'?'_001':'';
+  const nameEl=document.getElementById('vendaDiaria'+suf+'FileName'),statusEl=document.getElementById('vendaDiaria'+suf+'Status'),cardEl=document.getElementById('cardVendaDiaria'+suf);
   nameEl.textContent=file.name;statusEl.style.color='';cardEl.style.borderColor='';statusEl.textContent='⏳ Lendo arquivo...';
   const reader=new FileReader();
   reader.onload=async ev=>{
@@ -21930,7 +21941,7 @@ function vendaDiariaImportar(file){
       const lista=Object.values(m).map(e=>{
         const valor=e.temValor?Math.round(e.valor*100)/100:null;
         const preco=e.preco!=null?e.preco:(valor!=null&&e.qtde>0?Math.round(valor/e.qtde*10000)/10000:null);
-        return {data:dia,unidade:'002',codigo_material:e.codigo_material,descricao:e.descricao||null,preco_unitario:preco,qtde_vendida:Math.round(e.qtde*10000)/10000,valor_nota:valor,pct_participacao:e.temPct?e.pct:null,dia_parcial:dia===hoje,atualizado_em:new Date().toISOString()};
+        return {data:dia,unidade:unid,codigo_material:e.codigo_material,descricao:e.descricao||null,preco_unitario:preco,qtde_vendida:Math.round(e.qtde*10000)/10000,valor_nota:valor,pct_participacao:e.temPct?e.pct:null,dia_parcial:dia===hoje,atualizado_em:new Date().toISOString()};
       });
       if(!lista.length)throw new Error('nenhuma linha de venda encontrada');
       const cli=getSupabaseClient();
@@ -21941,12 +21952,12 @@ function vendaDiariaImportar(file){
       const tot=lista.reduce((a,x)=>a+(x.valor_nota||0),0);
       const semPreco=lista.filter(x=>!(x.preco_unitario>0)).length;
       const now=new Date();
-      uploadHistory.unshift({tipo:'VENDA_DIARIA',ts:now.toLocaleDateString('pt-BR')+' · '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),total:lista.length,deficits:0,file:file.name,vendaOnly:false});
+      uploadHistory.unshift({tipo:unid==='001'?'VENDA_DIARIA_001':'VENDA_DIARIA',ts:now.toLocaleDateString('pt-BR')+' · '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),total:lista.length,deficits:0,file:file.name,vendaOnly:false});
       renderUploadHistory();
       statusEl.style.color='var(--good)';
-      statusEl.textContent=`✅ Dia ${dia.slice(8,10)}/${dia.slice(5,7)} gravado · ${lista.length} produtos`+(tot?` · R$ ${tot.toLocaleString('pt-BR',{maximumFractionDigits:0})}`:'')+(semPreco?` · ⚠ ${semPreco} sem preço`:'')+(dia===hoje?' · dia parcial (hoje)':'');
+      statusEl.textContent=`✅ ${unid} · Dia ${dia.slice(8,10)}/${dia.slice(5,7)} gravado · ${lista.length} produtos`+(tot?` · R$ ${tot.toLocaleString('pt-BR',{maximumFractionDigits:0})}`:'')+(semPreco?` · ⚠ ${semPreco} sem preço`:'')+(dia===hoje?' · dia parcial (hoje)':'');
       cardEl.style.borderColor='var(--good)';
-      if(typeof ABC_pvEst!=="undefined")ABC_pvEst="";
+      if(unid==='002'&&typeof ABC_pvEst!=="undefined")ABC_pvEst="";
     }catch(err){statusEl.style.color='var(--red)';statusEl.textContent='❌ '+err.message;}
   };
   reader.readAsArrayBuffer(file);
@@ -21956,7 +21967,8 @@ function processFile(file,tipo){
   if(tipo==='CHAPECO'){chapecoImportar(file);return;}
   if(tipo==='VENDA_CHAPECO'){chapecoVendaImportar(file);return;}
   if(tipo==='VENDA_UNICA'){vendaUnicaImportar(file);return;}
-  if(tipo==='VENDA_DIARIA'){vendaDiariaImportar(file);return;}
+  if(tipo==='VENDA_DIARIA'){vendaDiariaImportar(file,'002');return;}
+  if(tipo==='VENDA_DIARIA_001'){vendaDiariaImportar(file,'001');return;}
   const _pre=tipo==='FABRICA'?'fab':tipo==='UNICO'?'unico':'loja';
   const statusEl=document.getElementById(_pre+'Status');
   const nameEl=document.getElementById(_pre+'FileName');
@@ -22176,8 +22188,8 @@ function renderUploadHistory(){
   const el=document.getElementById('uploadHistory');
   if(!uploadHistory.length){el.innerHTML='<div class="history-row" style="color:#a0a0a0;font-style:italic">Nenhum arquivo importado ainda.</div>';return;}
   el.innerHTML=uploadHistory.map(h=>{
-    const cor=h.tipo==='FABRICA'?'#6B1111':h.tipo==='LOJA'?'#2b6cb0':h.tipo==='VENDA_FAB'||h.tipo==='VENDA_LOJA'||h.tipo==='VENDA_UNICA'||h.tipo==='VENDA_DIARIA'?'#4b6b2d':'#666';
-    const label=h.tipo==='VENDA_FAB'?'VENDA FAB':h.tipo==='VENDA_LOJA'?'VENDA LOJA':h.tipo==='UNICO'?'FÁBRICA + LOJA':h.tipo==='VENDA_UNICA'?'VENDA FAB + LOJA':h.tipo==='VENDA_DIARIA'?'VENDA DIÁRIA':h.tipo;
+    const cor=h.tipo==='FABRICA'?'#6B1111':h.tipo==='LOJA'?'#2b6cb0':h.tipo==='VENDA_FAB'||h.tipo==='VENDA_LOJA'||h.tipo==='VENDA_UNICA'||h.tipo==='VENDA_DIARIA'||h.tipo==='VENDA_DIARIA_001'?'#4b6b2d':'#666';
+    const label=h.tipo==='VENDA_FAB'?'VENDA FAB':h.tipo==='VENDA_LOJA'?'VENDA LOJA':h.tipo==='UNICO'?'FÁBRICA + LOJA':h.tipo==='VENDA_UNICA'?'VENDA FAB + LOJA':h.tipo==='VENDA_DIARIA'?'VENDA DIÁRIA 002':h.tipo==='VENDA_DIARIA_001'?'VENDA DIÁRIA 001':h.tipo;
     return `<div class="history-row">
       <span style="color:${cor};font-weight:700;font-size:10px">${label}</span>
       ${h.ts} · ${h.total} produtos
