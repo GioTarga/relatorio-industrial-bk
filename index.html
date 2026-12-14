@@ -31124,6 +31124,49 @@ async function PG_exportarInsumos(){
   cs[2 + nd] = { cellWidth: 26, halign: 'right', fontStyle: 'bold' };
   const csG = Object.assign({}, cs, { [2 + nd]: { cellWidth: 34, halign: 'right' }, [3 + nd]: { cellWidth: 26, halign: 'right', fontStyle: 'bold' } });
   const sty = { fontSize: 7.4, cellPadding: 1.1, lineColor: PG_LINHA, lineWidth: 0.2 };
+  // ── Página 1: resumo para a gerência — o que o estoque cobre e o que vai faltar na semana ──
+  {
+    const itens = Object.keys(R.geral).map(k => {
+      const o = R.geral[k], e = PG_estoqueInsumo(o.nome); let acaba = null;
+      if(e != null && e < o.tot){ let c = 0; for(const d of R.dias){ c += o.d[d] || 0; if(c > e){ acaba = d; break; } } }
+      return { o, e, acaba };
+    });
+    const falta = itens.filter(x => x.e != null && x.e < x.o.tot).sort((a, b) => (a.acaba < b.acaba ? -1 : a.acaba > b.acaba ? 1 : (b.o.tot - b.e) - (a.o.tot - a.e)));
+    const atenc = itens.filter(x => x.e != null && x.e >= x.o.tot && x.e < x.o.tot * 1.2).sort((a, b) => (a.e - a.o.tot) / a.o.tot - (b.e - b.o.tot) / b.o.tot);
+    const ok = itens.filter(x => x.e != null && x.e >= x.o.tot * 1.2);
+    const semReg = itens.filter(x => x.e == null);
+    const fn = (q, un) => PG_matF(q, q < 10 ? 2 : 1) + ' ' + un;
+    doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(...PG_TEXTO);
+    doc.text('RESUMO DA SEMANA — O QUE FALTARÁ DE INSUMO', 12, 31);
+    const caixas = [[falta.length, 'vão FALTAR na semana', PG_VERMELHO], [atenc.length, 'cobrem, com folga < 20%', [179,134,11]], [ok.length, 'estoque cobre a semana', [46,125,50]], [semReg.length, 'sem registro no inventário', [102,102,102]]];
+    const bw = (297 - 24 - 3 * 4) / 4;
+    caixas.forEach((c, i) => {
+      const x = 12 + i * (bw + 4);
+      doc.setDrawColor(...c[2]); doc.setLineWidth(0.6); doc.roundedRect(x, 35, bw, 17, 2, 2);
+      doc.setFont('helvetica','bold'); doc.setFontSize(20); doc.setTextColor(...c[2]); doc.text(String(c[0]), x + 6, 47);
+      doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...PG_TEXTO); doc.text(c[1], x + 22, 46.5);
+    });
+    doc.setLineWidth(0.2);
+    let ys = 58;
+    const tb = (titulo, cor, lista, cab, corpo) => {
+      doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...cor); doc.text(titulo, 12, ys);
+      doc.autoTable(PG_estiloTabela({ startY: ys + 2, margin: { left: 12, right: 12, top: 14 }, head: [cab], body: lista.map(corpo), styles: { fontSize: 8.6, cellPadding: 1.5, lineColor: PG_LINHA, lineWidth: 0.2 }, rowPageBreak: 'avoid',
+        headStyles: { fillColor: PG_CINZA, textColor: cor, fontStyle: 'bold', halign: 'center' },
+        columnStyles: { 0: { cellWidth: 'auto', fontStyle: 'bold' }, 1: { cellWidth: 12, halign: 'center' }, 2: { cellWidth: 38, halign: 'right' }, 3: { cellWidth: 38, halign: 'right' }, 4: { cellWidth: 38, halign: 'right', fontStyle: 'bold', textColor: cor }, 5: { cellWidth: 34, halign: 'center', fontStyle: 'bold' } } }));
+      ys = doc.lastAutoTable.finalY + 7;
+    };
+    if(falta.length) tb('FALTARÁ — o estoque do inventário de ' + PG_dataBR(PG_INV_ALMOX.data).slice(0, 5) + ' não cobre o plano da semana', PG_VERMELHO, falta, ['Insumo', 'Un', 'Consumo da semana', 'Estoque', 'Faltará', 'Acaba em'], x => [x.o.nome, x.o.un, fn(x.o.tot, x.o.un), fn(x.e, x.o.un), fn(x.o.tot - x.e, x.o.un), lbl(x.acaba)]);
+    else { doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(46,125,50); doc.text('Nenhum insumo com falta prevista na semana (entre os que têm registro no inventário).', 12, ys); ys += 9; }
+    if(atenc.length) tb('ATENÇÃO — cobre a semana, mas sobra menos de 20%', [179,134,11], atenc, ['Insumo', 'Un', 'Consumo da semana', 'Estoque', 'Sobra', 'Cobertura'], x => [x.o.nome, x.o.un, fn(x.o.tot, x.o.un), fn(x.e, x.o.un), fn(x.e - x.o.tot, x.o.un), PG_matF(x.e / x.o.tot * 100, 0) + '% do plano']);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(85,85,85);
+    const nota = [];
+    if(semReg.length) nota.push('Sem registro no inventário (não dá para conferir): ' + semReg.map(x => x.o.nome).join('; ') + '.');
+    nota.push('Conta só os produtos com receita cadastrada (lista ao final); estoque = inventário contado em ' + PG_dataBR(PG_INV_ALMOX.data) + ', sem entradas ou saídas depois dessa data. Farinha de trigo: saco + bag da marca.');
+    const txt = doc.splitTextToSize(nota.join(' '), 273);
+    if(ys + txt.length * 3.4 > 200){ doc.addPage('a4', 'l'); ys = 18; }
+    doc.text(txt, 12, ys);
+    PG_novaPagina(doc, 'l', 'BREAD KING  ·  INSUMOS DA SEMANA — DETALHE', 'Semana de ' + PG_dataBR(sem.ini) + ' a ' + PG_dataBR(sem.fim));
+  }
   doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...PG_TEXTO);
   doc.text('1. TOTAL GERAL DA SEMANA', 12, 31);
   const R_geralTot = Object.keys(R.geral).map(k => R.geral[k]).sort((a, b) => b.tot - a.tot).map(o => o.tot);
