@@ -28683,6 +28683,8 @@ function PL_horas(ini, fim, intervaloMin){
   const min = ((h2 * 60 + m2) - (h1 * 60 + m1) + 1440) % 1440 - (Number(intervaloMin) || 0);
   return Math.max(min, 0) / 60;
 }
+// Total do item: valor ajustado manualmente (se houver) ou horas × valor/hora
+function PL_totItem(i, h){ return i.total_ajustado != null && i.total_ajustado !== '' ? Number(i.total_ajustado) : h * Number(i.valor_hora); }
 function PL_fb(msg, tipo){
   const el = document.getElementById('plFb');
   el.textContent = msg || '';
@@ -28726,9 +28728,9 @@ function PL_renderRascunho(){
   }
   let th = 0, tv = 0;
   const linhas = PL_RASCUNHO.map((l, i) => {
-    const h = PL_horas(l.ini, l.fim, l.intervalo), t = h * l.valor;
+    const h = PL_horas(l.ini, l.fim, l.intervalo), t = l.totalManual != null ? l.totalManual : h * l.valor;
     th += h; tv += t;
-    return `<tr class="${i === PL_LINHA_EDIT ? 'pl-editando' : ''}"><td>${ADM_esc(l.colaborador)}</td><td class="pl-num">${l.ini}</td><td class="pl-num">${l.fim}</td><td class="pl-num">${l.intervalo ? l.intervalo + ' min' : '–'}</td><td class="pl-num">${PL_HRS(h)}</td><td class="pl-num">${PL_BRL(l.valor)}</td><td class="pl-num">${PL_BRL(t)}</td><td class="abs-c" style="white-space:nowrap;"><button type="button" class="pl-x pl-ed" data-pledl="${i}" title="Editar linha">✎</button><button type="button" class="pl-x" data-plrm="${i}" title="Remover">×</button></td></tr>`;
+    return `<tr class="${i === PL_LINHA_EDIT ? 'pl-editando' : ''}"><td>${ADM_esc(l.colaborador)}</td><td class="pl-num">${l.ini}</td><td class="pl-num">${l.fim}</td><td class="pl-num">${l.intervalo ? l.intervalo + ' min' : '–'}</td><td class="pl-num">${PL_HRS(h)}</td><td class="pl-num">${PL_BRL(l.valor)}</td><td class="pl-num"><input type="text" inputmode="decimal" class="pl-tot-inp" data-pltot="${i}" value="${t.toFixed(2).replace('.', ',')}" title="Clique para editar o total a receber" style="width:92px;text-align:right;font:inherit;padding:2px 4px;border:1px solid ${l.totalManual != null ? '#b8860b' : '#e3d3b0'};border-radius:4px;background:${l.totalManual != null ? '#fff6d6' : '#fff'};"></td><td class="abs-c" style="white-space:nowrap;"><button type="button" class="pl-x pl-ed" data-pledl="${i}" title="Editar linha">✎</button><button type="button" class="pl-x" data-plrm="${i}" title="Remover">×</button></td></tr>`;
   });
   linhas.push(`<tr class="pl-total"><td>Total (${PL_RASCUNHO.length})</td><td></td><td></td><td></td><td class="pl-num">${PL_HRS(th)}</td><td></td><td class="pl-num">${PL_BRL(tv)}</td><td></td></tr>`);
   tb.innerHTML = linhas.join('');
@@ -28792,7 +28794,7 @@ function PL_editar(id){
   if(PL_MOTIVOS.includes(m) && m !== 'Outro') mot.value = m;
   else { mot.value = 'Outro'; document.getElementById('plMotivoOutro').value = m.replace(/^Outro:\s*/, ''); }
   document.getElementById('plMotivoOutroWrap').style.display = mot.value === 'Outro' ? '' : 'none';
-  PL_RASCUNHO = p.itens.map(i => ({ colaborador: i.colaborador, ini: String(i.hora_inicio).slice(0, 5), fim: String(i.hora_fim).slice(0, 5), valor: Number(i.valor_hora), intervalo: Number(i.intervalo_min) || 0 }));
+  PL_RASCUNHO = p.itens.map(i => ({ colaborador: i.colaborador, ini: String(i.hora_inicio).slice(0, 5), fim: String(i.hora_fim).slice(0, 5), valor: Number(i.valor_hora), intervalo: Number(i.intervalo_min) || 0, totalManual: i.total_ajustado != null ? Number(i.total_ajustado) : null }));
   document.getElementById('plTitulo').textContent = 'Editando pedido nº ' + p.numero;
   document.getElementById('plSalvar').textContent = 'Salvar alterações';
   document.getElementById('plLimpar').textContent = 'Cancelar edição';
@@ -28813,7 +28815,7 @@ async function PL_salvar(){
   const client = getSupabaseClient();
   try{
     const email = BK_AUTH.user ? BK_AUTH.user.email : null;
-    const montaItens = pedidoId => PL_RASCUNHO.map(l => ({ pedido_id: pedidoId, colaborador: l.colaborador, hora_inicio: l.ini, hora_fim: l.fim, intervalo_min: l.intervalo || 0, valor_hora: l.valor }));
+    const montaItens = pedidoId => PL_RASCUNHO.map(l => ({ pedido_id: pedidoId, colaborador: l.colaborador, hora_inicio: l.ini, hora_fim: l.fim, intervalo_min: l.intervalo || 0, valor_hora: l.valor, total_ajustado: l.totalManual != null ? Math.round(l.totalManual * 100) / 100 : null }));
     let ped, novos, msg;
     if(PL_EDIT_ID){
       // Edição: grava os itens novos antes de apagar os antigos, para não perder dados se algo falhar
@@ -28868,7 +28870,7 @@ function PL_juntar(){
   return PL_PEDIDOS.map(p => {
     const itens = porPed[p.id] || [];
     const horas = itens.reduce((a, i) => a + PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min), 0);
-    const custo = itens.reduce((a, i) => a + PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min) * Number(i.valor_hora), 0);
+    const custo = itens.reduce((a, i) => a + PL_totItem(i, PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min)), 0);
     return { ...p, itens, horas, custo };
   });
 }
@@ -28922,7 +28924,7 @@ function PL_renderDash(){
   const peds = PL_juntar().filter(p => p.data >= ini && p.data <= fim);
   const linhas = peds.flatMap(p => p.itens.map(i => ({ ...i, pedido: p, horas: PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min) })));
   const horas = linhas.reduce((a, l) => a + l.horas, 0);
-  const custo = linhas.reduce((a, l) => a + l.horas * Number(l.valor_hora), 0);
+  const custo = linhas.reduce((a, l) => a + PL_totItem(l, l.horas), 0);
   const nomes = new Set(linhas.map(l => l.colaborador.trim().toLowerCase()));
   document.getElementById('plK1').textContent = peds.length;
   document.getElementById('plK2').textContent = linhas.length;
@@ -28936,7 +28938,7 @@ function PL_renderDash(){
 
   const agrupa = chave => {
     const m = {};
-    linhas.forEach(l => { const k = chave(l); if(!m[k]) m[k] = { h: 0, c: 0 }; m[k].h += l.horas; m[k].c += l.horas * Number(l.valor_hora); });
+    linhas.forEach(l => { const k = chave(l); if(!m[k]) m[k] = { h: 0, c: 0 }; m[k].h += l.horas; m[k].c += PL_totItem(l, l.horas); });
     return Object.keys(m).sort((a, b) => m[b].c - m[a].c || a.localeCompare(b)).map(k => ({ k, ...m[k] }));
   };
   const porSetor = agrupa(l => l.pedido.setor), porMotivo = agrupa(l => PL_motivoBase(l.pedido.motivo));
@@ -28950,7 +28952,7 @@ function PL_renderDash(){
   linhas.forEach(l => {
     const k = l.colaborador.trim().toLowerCase();
     if(!rk[k]) rk[k] = { nome: l.colaborador.trim(), n: 0, h: 0, c: 0 };
-    rk[k].n++; rk[k].h += l.horas; rk[k].c += l.horas * Number(l.valor_hora);
+    rk[k].n++; rk[k].h += l.horas; rk[k].c += PL_totItem(l, l.horas);
   });
   const lista = Object.values(rk).sort((a, b) => b.h - a.h || b.c - a.c || a.nome.localeCompare(b.nome));
   document.getElementById('plRank').innerHTML = lista.length
@@ -28981,7 +28983,7 @@ function PL_pdfDoc(ped, itens, esc){
   // Totais e linhas da tabela
   let th = 0, tv = 0;
   const corpo = itens.map((i, n) => {
-    const h = PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min), t = h * Number(i.valor_hora);
+    const h = PL_horas(i.hora_inicio, i.hora_fim, i.intervalo_min), t = PL_totItem(i, h);
     th += h; tv += t;
     return [n + 1, i.colaborador, String(i.hora_inicio).slice(0, 5) + ' - ' + String(i.hora_fim).slice(0, 5), i.intervalo_min ? i.intervalo_min + ' min' : '-', PL_HRS(h), PL_BRL(i.valor_hora), PL_BRL(t), '', ''];
   });
@@ -29072,6 +29074,19 @@ function PL_pdfDoc(ped, itens, esc){
   return doc;
 }
 
+// Total a receber editável por colaborador (sobrepõe horas × valor/hora; campo vazio volta ao cálculo automático)
+document.addEventListener('change', e => {
+  const t = e.target;
+  if(!t || !t.dataset || t.dataset.pltot == null) return;
+  const i = Number(t.dataset.pltot), l = PL_RASCUNHO[i];
+  if(!l) return;
+  const txt = String(t.value).trim().replace(/\./g, '').replace(',', '.');
+  const v = txt === '' ? NaN : parseFloat(txt);
+  const auto = Math.round(PL_horas(l.ini, l.fim, l.intervalo) * l.valor * 100) / 100;
+  if(isNaN(v) || v < 0 || Math.abs(v - auto) < 0.005) delete l.totalManual;
+  else l.totalManual = Math.round(v * 100) / 100;
+  PL_renderRascunho();
+});
 document.addEventListener('click', e => {
   const t = e.target;
   if(!t || !t.closest) return;
