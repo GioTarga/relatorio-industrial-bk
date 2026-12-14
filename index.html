@@ -28488,7 +28488,7 @@ function ABS_iso(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).pad
 const ABS_SETORES = {
   'CONFEITARIA':'Confeitaria', 'SALGADOS':'Salgados', 'PADARIA I':'Padaria I', 'PADARIA II':'Padaria II',
   'EMBALAGEM II':'Embalagem II', 'EXPEDICAO':'Expedição', 'LIMPEZA E CONSERVACAO-FACILITES':'Limpeza e Conservação',
-  'RADEMAKE':'Rademake', 'MECATHERM':'Mecatherm', 'COZINHA':'Cozinha', 'FRITADOR':'Fritador'
+  'RADEMAKE':'Rademake', 'MECATHERM':'Mecatherm', 'COZINHA':'Cozinha', 'FRITADOR':'Fritador', 'BATE PAO':'Bate Pão'
 };
 function ABS_setor(v){ return v ? (ABS_SETORES[v] || v) : '–'; }
 function ABS_br(iso){ const [y, m, d] = iso.split('-'); return d + '/' + m + '/' + y; }
