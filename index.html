@@ -31027,6 +31027,7 @@ function PG_folhaLavacao(doc, pag){
       const k = PG_matCalc(rows);
       itens = Object.keys(k.emb).filter(n => k.emb[n].q > 0).map(n => [PG_matEmbNome(n), k.emb[n].q, 'un', /tela/i.test(n)]);
       if(s === 'CROISSANT' && k.carrTot > 0) itens.push(['Carrinhos', Math.ceil(k.carrTot), 'carrinhos', false]);
+      if(k.porMassa && k.telasM > 0){ itens.push(['Tela ' + k.telaTipo, Math.ceil(k.telasM), 'telas', false]); itens.push(['Carrinhos (telas ' + k.telaTipo + ')', Math.ceil(k.carrM), 'carrinhos', false]); }
     }
     if(!itens.length) return;
     blocos.push({ setor: s, itens });
@@ -31056,7 +31057,7 @@ function PG_folhaLavacao(doc, pag){
     columnStyles: { 0:{cellWidth:'auto',fontStyle:'bold'}, 1:{cellWidth:60,halign:'center',fontStyle:'bold'} }
   }));
   doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
-  doc.text('Quantidades estimadas pelo Mapa de rendimentos. Só aparecem setores com caixas/telas cadastradas (Croissant, Pão Batata, Salgado e Fritador). Fritador: 20 caixas por carrinho.', 12, doc.lastAutoTable.finalY + 5);
+  doc.text('Quantidades estimadas pelo Mapa de rendimentos. Só aparecem setores com caixas/telas cadastradas (Croissant, Pão Batata, Salgado, Fritador e Padaria Noturno). Fritador: 20 caixas por carrinho.', 12, doc.lastAutoTable.finalY + 5);
   if(avisos.length) doc.text('Sem conversão (conferir): ' + avisos.join('; ').slice(0, 170), 12, doc.lastAutoTable.finalY + 9);
   doc.setTextColor(...PG_TEXTO);
   rod();
