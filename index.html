@@ -6264,7 +6264,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
             <div class="pl-field"><label for="plData">Data do plantão</label><input type="date" id="plData"></div>
             <div class="pl-field"><label for="plSetor">Setor solicitante</label><select id="plSetor"></select></div>
             <div class="pl-field"><label for="plMotivo">Motivo</label><select id="plMotivo"></select></div>
-            <div class="pl-field pl-grow" id="plMotivoOutroWrap" style="display:none;"><label for="plMotivoOutro">Descreva o motivo</label><input type="text" id="plMotivoOutro" maxlength="80"></div>
+            <div class="pl-field pl-grow" id="plMotivoOutroWrap"><label for="plMotivoOutro">Especifique (setor ou produto)</label><input type="text" id="plMotivoOutro" maxlength="80"></div>
           </div>
           <div class="pl-sub">Colaboradores do plantão</div>
           <div class="pl-row">
@@ -28666,7 +28666,7 @@ async function ABS_load(){
 // ─────────────────────────────────────────────
 // Fonte: plantoes_pedidos (cabeçalho: data, setor, motivo) + plantoes_itens (uma linha por colaborador).
 // Setores: os mesmos do ponto (ABS_SETORES), para cruzar com o absenteísmo.
-const PL_MOTIVOS = ['Cobertura de falta/atestado', 'Aumento de demanda', 'Pico de produção', 'Limpeza / manutenção', 'Inventário', 'Outro'];
+const PL_MOTIVOS = ['Produção', 'Manutenção', 'Limpeza', 'Embalar'];
 let PL_PEDIDOS = [];
 let PL_ITENS = [];
 let PL_RASCUNHO = [];
@@ -28756,9 +28756,9 @@ function PL_addColab(){
 
 function PL_motivoFinal(){
   const m = document.getElementById('plMotivo').value;
-  if(m !== 'Outro') return m;
+  if(!m) return '';
   const t = document.getElementById('plMotivoOutro').value.trim();
-  return t ? 'Outro: ' + t : '';
+  return t ? m + ': ' + t : m;
 }
 
 function PL_limpar(){
@@ -28766,7 +28766,6 @@ function PL_limpar(){
   ['plColab', 'plIni', 'plFim', 'plValor', 'plInterv', 'plMotivoOutro'].forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('plSetor').value = '';
   document.getElementById('plMotivo').value = '';
-  document.getElementById('plMotivoOutroWrap').style.display = 'none';
   document.getElementById('plData').value = ABS_iso(new Date());
   document.getElementById('plPdfUltimo').style.display = 'none';
   PL_ULTIMO = null;
@@ -28791,9 +28790,11 @@ function PL_editar(id){
   if(![...sSet.options].some(o => o.value === p.setor)) sSet.insertAdjacentHTML('beforeend', `<option value="${ADM_esc(p.setor)}">${ADM_esc(p.setor)}</option>`);
   sSet.value = p.setor;
   const mot = document.getElementById('plMotivo'), m = String(p.motivo || '');
-  if(PL_MOTIVOS.includes(m) && m !== 'Outro') mot.value = m;
-  else { mot.value = 'Outro'; document.getElementById('plMotivoOutro').value = m.replace(/^Outro:\s*/, ''); }
-  document.getElementById('plMotivoOutroWrap').style.display = mot.value === 'Outro' ? '' : 'none';
+  const base = PL_MOTIVOS.find(x => m === x || m.startsWith(x + ': '));
+  if(base){ mot.value = base; document.getElementById('plMotivoOutro').value = m.slice(base.length + 2); }
+  else if(m){   // pedido antigo com motivo que saiu da lista: mantém o texto original
+    mot.insertAdjacentHTML('beforeend', `<option value="${ADM_esc(m)}">${ADM_esc(m)}</option>`); mot.value = m;
+  }
   PL_RASCUNHO = p.itens.map(i => ({ colaborador: i.colaborador, ini: String(i.hora_inicio).slice(0, 5), fim: String(i.hora_fim).slice(0, 5), valor: Number(i.valor_hora), intervalo: Number(i.intervalo_min) || 0, totalManual: i.total_ajustado != null ? Number(i.total_ajustado) : null }));
   document.getElementById('plTitulo').textContent = 'Editando pedido nº ' + p.numero;
   document.getElementById('plSalvar').textContent = 'Salvar alterações';
@@ -28807,7 +28808,7 @@ async function PL_salvar(){
   const data = document.getElementById('plData').value, setor = document.getElementById('plSetor').value, motivo = PL_motivoFinal();
   if(!data){ PL_fb('Informe a data do plantão.', 'err'); return; }
   if(!setor){ PL_fb('Selecione o setor solicitante.', 'err'); return; }
-  if(!motivo){ PL_fb(document.getElementById('plMotivo').value === 'Outro' ? 'Descreva o motivo do plantão.' : 'Selecione o motivo do plantão.', 'err'); return; }
+  if(!motivo){ PL_fb('Selecione o motivo do plantão.', 'err'); return; }
   if(!PL_RASCUNHO.length){ PL_fb('Adicione ao menos um colaborador.', 'err'); return; }
   const btn = document.getElementById('plSalvar');
   btn.disabled = true;
@@ -29127,7 +29128,6 @@ document.addEventListener('click', e => {
   if(t.dataset && t.dataset.plexc){ PL_excluir(t.dataset.plexc); }
 });
 document.addEventListener('change', e => {
-  if(e.target.id === 'plMotivo') document.getElementById('plMotivoOutroWrap').style.display = e.target.value === 'Outro' ? '' : 'none';
 });
 document.addEventListener('keydown', e => {
   if(e.key === 'Enter' && ['plColab', 'plIni', 'plFim', 'plInterv', 'plValor'].includes(e.target.id)){ e.preventDefault(); PL_addColab(); }
