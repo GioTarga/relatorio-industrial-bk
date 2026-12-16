@@ -6290,6 +6290,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         </div>
         <div class="panel">
           <h2 class="panel-title">Pedidos emitidos</h2>
+          <div class="pl-field" style="max-width:220px;margin-bottom:10px"><label for="plBuscaNum">Buscar pelo nº do plantão</label><input type="text" id="plBuscaNum" inputmode="numeric" placeholder="Ex.: 16" autocomplete="off"></div>
           <div class="abs-table-wrap">
             <table class="abs-table">
               <thead><tr><th class="abs-c">Nº</th><th>Data</th><th>Setor</th><th>Motivo</th><th class="abs-c">Colab.</th><th class="pl-num">Horas</th><th class="pl-num">Custo</th><th></th></tr></thead>
@@ -28876,10 +28877,13 @@ function PL_juntar(){
   });
 }
 
+document.addEventListener('input', e => { if(e.target && e.target.id === 'plBuscaNum') PL_renderHistorico(); });
 function PL_renderHistorico(){
   const tb = document.getElementById('plHistorico');
-  const lista = PL_juntar().sort((a, b) => b.data.localeCompare(a.data) || Number(b.numero) - Number(a.numero));
-  if(!lista.length){ tb.innerHTML = '<tr><td colspan="8" class="abs-vazio">Nenhum pedido emitido ainda.</td></tr>'; return; }
+  const busca = ((document.getElementById('plBuscaNum') || {}).value || '').replace(/\D/g, '');
+  const todos = PL_juntar().sort((a, b) => b.data.localeCompare(a.data) || Number(b.numero) - Number(a.numero));
+  const lista = busca ? todos.filter(p => String(p.numero) === busca || (busca.length > 1 && String(p.numero).startsWith(busca))) : todos;
+  if(!lista.length){ tb.innerHTML = '<tr><td colspan="8" class="abs-vazio">' + (busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.') + '</td></tr>'; return; }
   const podeExc = PL_podeExcluir();
   tb.innerHTML = lista.map(p => `<tr><td class="abs-c">${p.numero}</td><td>${ABS_br(p.data)}</td><td>${ADM_esc(p.setor)}</td><td>${ADM_esc(p.motivo)}</td><td class="abs-c">${p.itens.length}</td><td class="pl-num">${PL_HRS(p.horas)}</td><td class="pl-num">${PL_BRL(p.custo)}</td>
     <td class="pl-num"><button type="button" class="pl-btn-mini" data-plpdf="${p.id}">PDF</button>${PL_podeGravar() ? `<button type="button" class="pl-btn-mini" data-pled="${p.id}">Editar</button>` : ''}${podeExc ? `<button type="button" class="pl-btn-mini" data-plexc="${p.id}">Excluir</button>` : ''}</td></tr>`).join('');
@@ -31285,6 +31289,7 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
 }
 
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
+let PG_plRows = [];   // linhas do PLANTÃO da data (só preenchido na exportação do expediente, para as folhas de Química e Cozinha)
 function PG_paginaTodos(doc, titulo, nome, tipo, pag){
   const data = document.getElementById('pgData').value;
   const W = PG_novaPagina(doc, 'p', titulo, 'Programação de produção ' + PG_dataTxt(data));
@@ -31303,6 +31308,13 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag){
       body.push(tipo === 'embalagem' ? [r.codigo || '', r.produto, PG_qtdTxt(r), PG_lojaTxt(r) || '-', r.destino || '-'] : [r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']);
     });
   });
+  if(tipo === 'apontamento'){   // produtos do plantão do mesmo dia (Química e Cozinha)
+    PG_SETORES.forEach(s => {
+      const l = PG_plRows.filter(r => r.setor === s && Number(r.quantidade) > 0); if(!l.length) return;
+      body.push([{ content: 'PLANTÃO · ' + s, colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
+      l.forEach(r => { nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']); });
+    });
+  }
   const disp = 297 - 38 - 16; const cell = Math.max(3.6, Math.min(7.5, disp / (body.length + 3)));
   const fs = cell < 4.6 ? 5.8 : (cell < 5.4 ? 6.4 : (cell < 6.4 ? 7 : 7.6));
   const head = tipo === 'embalagem' ? ['Cód.','Produto','Planejado','Embalar p/ loja','Destino / instrução'] : ['Cód.','Produto','Planejado','Produzido','Pessoas','Início','Fim'];
@@ -31527,6 +31539,13 @@ async function PG_exportar(chave){
   const data = document.getElementById('pgData').value;
   if(chave === 'prio' && !PG_prioLista.length){ alert('A lista de prioridades está vazia.'); return; }
   await PG_carregarMat();
+  PG_plRows = [];
+  if((chave === 'qc' || chave === 'tudo') && PG_turno() === 'NORMAL'){
+    try{
+      const { data: pl } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', data).eq('turno', 'PLANTAO').order('setor').order('ordem');
+      PG_plRows = pl || [];
+    }catch(e){ PG_plRows = []; }
+  }
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   let pag = 1;
   if(chave === 'tudo'){
