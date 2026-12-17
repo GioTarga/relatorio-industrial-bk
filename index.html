@@ -30609,7 +30609,7 @@ const PG_REC_SETORES = ['SALGADO','FRITADOR'];
 let PG_REC = null;
 function PG_recNorm(t){ return String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9]+/g, ' ').trim(); }
 function PG_recIndexar(lista, mapa){
-  const porCod = {}, porNome = {}, etapas = {};
+  const porCod = {}, porNome = {}, porNomeProd = {}, etapas = {};
   mapa.forEach(m => { etapas[normCod(String(m.codigo || '').trim())] = m.etapas || []; });
   lista.forEach(r => {
     const v = Array.isArray(r.variantes) && r.variantes[0] ? r.variantes[0] : null;
@@ -30619,8 +30619,9 @@ function PG_recIndexar(lista, mapa){
     if(c) (porCod[c] = porCod[c] || []).push(r);
     const m = /^(\d+)_/.exec(r.nome || ''); if(m) (porCod[normCod(m[1])] = porCod[normCod(m[1])] || []).push(r);
     const k = PG_recNorm(r.nome); if(k && !porNome[k]) porNome[k] = r;
+    const k2 = PG_recNorm(String(r.nome || '').replace(/^\d+_/, '')); if(k2 && !porNomeProd[k2]) porNomeProd[k2] = r;
   });
-  PG_REC = { porCod, porNome, etapas };
+  PG_REC = { porCod, porNome, porNomeProd, etapas };
 }
 function PG_recAbrir(rec, f, out, prof, pilha){
   (rec._ing || []).forEach(i => {
@@ -30634,7 +30635,8 @@ function PG_recAbrir(rec, f, out, prof, pilha){
 // adiciona ao acumulador "out" o consumo da linha; devolve true se havia receita e conversão
 function PG_recAdd(r, out){
   if(!PG_REC || !PG_REC_SETORES.includes(r.setor)) return false;
-  const cod = normCod(String(r.codigo || '').trim()), lst = PG_REC.porCod[cod];
+  const cod = normCod(String(r.codigo || '').trim()); let lst = PG_REC.porCod[cod];
+  if(!lst || !lst.length){ const x = PG_REC.porNomeProd[PG_recNorm(r.produto)]; if(x) lst = [x]; }
   if(!lst || !lst.length) return false;
   const rec = lst.find(x => x._tot > 0 && Number(x.rendimento) > 0) || lst.find(x => x._tot > 0);
   if(!rec) return false;
