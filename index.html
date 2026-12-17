@@ -30736,6 +30736,7 @@ function PG_matItens(rows){
   const k = PG_matCalc(rows.filter(r => Number(r.quantidade) > 0));
   const f = (q, un) => PG_matF(q, q < 10 ? 2 : 1) + ' ' + (un || 'kg');
   const it = [];
+  const recIt = () => Object.keys(k.rec || {}).sort((a, b) => k.rec[b].q - k.rec[a].q).map(n => [PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]);
   if(k.porMassa){
     if(!k.massas) return null;
     it.push(['Massas programadas', PG_matF(k.massas, 1) + ' massas']);
@@ -30745,7 +30746,6 @@ function PG_matItens(rows){
     recIt().forEach(x => it.push(x));
     return it;
   }
-  const recIt = () => Object.keys(k.rec || {}).sort((a, b) => k.rec[b].q - k.rec[a].q).map(n => [PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]);
   if(rows[0] && PG_REC_SETORES.includes(rows[0].setor) && !k.porMassa && !k.carrTot){
     const ks = Object.keys(k.rec || {}); if(!ks.length) return null;
     ks.sort((a, b) => k.rec[b].q - k.rec[a].q).forEach(n => it.push([PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]));
