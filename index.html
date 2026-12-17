@@ -30595,8 +30595,64 @@ async function PG_carregarMat(){
     const { data } = await getSupabaseClient().from('mapa_rendimentos').select('codigo,produto,etapas,materiais').not('materiais','is',null);
     (data || []).forEach(m => { PG_mat[normCod(String(m.codigo || '').trim())] = m; });
   }catch(e){ PG_mat = {}; }
+  // Salgado/Fritador: receitas do Catálogo (tabela receitas) + etapas do mapa (conversão unid → caixa)
+  try{
+    const r1 = await getSupabaseClient().from('receitas').select('codigo,nome,categoria,cod_produto,peso_total,rendimento,variantes');
+    const r2 = await getSupabaseClient().from('mapa_rendimentos').select('codigo,etapas');
+    PG_recIndexar(r1.data || [], r2.data || []);
+  }catch(e){ PG_REC = null; }
   PG_matRender();
   return PG_mat;
+}
+/* ── Salgado / Fritador: insumos pelo Catálogo de Receitas (receita = 1 caixa do produto; sub-receitas de massa/recheio são abertas até o insumo) ── */
+const PG_REC_SETORES = ['SALGADO','FRITADOR'];
+let PG_REC = null;
+function PG_recNorm(t){ return String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9]+/g, ' ').trim(); }
+function PG_recIndexar(lista, mapa){
+  const porCod = {}, porNome = {}, etapas = {};
+  mapa.forEach(m => { etapas[normCod(String(m.codigo || '').trim())] = m.etapas || []; });
+  lista.forEach(r => {
+    const v = Array.isArray(r.variantes) && r.variantes[0] ? r.variantes[0] : null;
+    r._ing = v ? (v.ingredientes || []) : [];
+    r._tot = r._ing.reduce((a, i) => a + (Number(i.qtd) || 0), 0);
+    const c = r.cod_produto ? normCod(String(r.cod_produto).trim()) : '';
+    if(c) (porCod[c] = porCod[c] || []).push(r);
+    const m = /^(\d+)_/.exec(r.nome || ''); if(m) (porCod[normCod(m[1])] = porCod[normCod(m[1])] || []).push(r);
+    const k = PG_recNorm(r.nome); if(k && !porNome[k]) porNome[k] = r;
+  });
+  PG_REC = { porCod, porNome, etapas };
+}
+function PG_recAbrir(rec, f, out, prof, pilha){
+  (rec._ing || []).forEach(i => {
+    const q = (Number(i.qtd) || 0) * f; if(!(q > 0)) return;
+    const sub = !i.cod ? PG_REC.porNome[PG_recNorm(i.nome)] : null;
+    if(sub && sub !== rec && sub._tot > 0 && prof < 5 && !pilha.includes(sub)){ PG_recAbrir(sub, q / sub._tot, out, prof + 1, pilha.concat(sub)); return; }
+    const un = /^l/i.test(i.un || '') ? 'L' : 'kg', k = (i.nome || '').trim();
+    const o = out[k] || (out[k] = { q: 0, un }); o.q += q;
+  });
+}
+// adiciona ao acumulador "out" o consumo da linha; devolve true se havia receita e conversão
+function PG_recAdd(r, out){
+  if(!PG_REC || !PG_REC_SETORES.includes(r.setor)) return false;
+  const cod = normCod(String(r.codigo || '').trim()), lst = PG_REC.porCod[cod];
+  if(!lst || !lst.length) return false;
+  const rec = lst.find(x => x._tot > 0 && Number(x.rendimento) > 0) || lst.find(x => x._tot > 0);
+  if(!rec) return false;
+  const q = Number(r.quantidade) || 0, u = histNorm(r.unidade || '');
+  const rend = Number(rec.rendimento) || 0;
+  let f = null;
+  if(/^kg/.test(u)) f = rend ? q / rend : null;
+  else if(/^cx|^caix/.test(u)){
+    const m = /C\/\s*(\d+(?:[,.]\d+)?)\s*KG/i.exec(r.produto || ''), kgcx = m ? Number(m[1].replace(',', '.')) : 0;
+    f = (kgcx && rend) ? q * kgcx / rend : q;
+  } else if(/^unid|^un$/.test(u)){
+    const et = PG_REC.etapas[cod] || [], g = n => { const e = et.find(x => x && x.nome === n); return e && e.qtd != null ? Number(e.qtd) : null; };
+    const un = g('Unidades'), cx = g('Caixas');
+    f = (un && cx) ? q * cx / un : null;
+  }
+  if(f == null || !(f > 0)) return false;
+  PG_recAbrir(rec, f, out, 0, [rec]);
+  return true;
 }
 function PG_matEt(m, nome){ const e = (m.etapas || []).find(x => x && x.nome === nome); return e && e.qtd != null ? Number(e.qtd) : null; }
 // Quantidade de "bases" do plano: carrinhos (croissant) ou massas (giro). Retorna null se não houver conversão.
@@ -30619,10 +30675,10 @@ function PG_matCarrinhos(r, m){
 function PG_matF(n, d){ return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d }); }
 function PG_matCalc(rows){
   let carrTot = 0, cxTot = 0, massaKg = 0, massas = 0, porMassa = false, carrM = 0, telasM = 0, telaTipo = '';
-  const rech = {}, base = {}, cob = {}, emb = {}, sem = [];
+  const rech = {}, base = {}, cob = {}, emb = {}, sem = [], rec = {};
   const linhas = rows.map(r => {
     const m = (PG_mat || {})[normCod(String(r.codigo || '').trim())];
-    if(!m){ sem.push(r.produto || r.codigo); return ''; }
+    if(!m){ if(!PG_recAdd(r, rec)) sem.push(r.produto || r.codigo); return ''; }
     const c = PG_matCarrinhos(r, m);
     if(c == null){ sem.push((r.produto || r.codigo) + ' (unidade ' + r.unidade + ')'); return ''; }
     const mt = m.materiais || {};
@@ -30647,7 +30703,7 @@ function PG_matCalc(rows){
   }).join('');
   const recTot = Object.keys(rech).reduce((a, n) => a + (/^kg$/i.test(rech[n].un) ? rech[n].q : 0), 0);
   const farinha = Object.keys(base).filter(n => /FARINHA DE TRIGO/i.test(n)).map(n => base[n].q)[0] || 0;
-  return { carrTot, cxTot, massaKg, massas, rech, base, cob, emb, sem, linhas, recTot, farinha, porMassa, carrM, telasM, telaTipo };
+  return { carrTot, cxTot, massaKg, massas, rech, base, cob, emb, sem, linhas, recTot, farinha, porMassa, carrM, telasM, telaTipo, rec };
 }
 function PG_matRecNome(n){
   const t = String(n || '').toUpperCase();
@@ -30682,6 +30738,11 @@ function PG_matItens(rows){
     if(k.carrM){ it.push(['Carrinhos', PG_matF(k.carrM, 1)]); it.push(['Telas ' + k.telaTipo, PG_matF(k.telasM, 0)]); }
     it.push(['Massa total', PG_matF(k.massaKg, 0) + ' kg']);
     Object.keys(k.base).forEach(n => it.push([PG_matNomeCurto(n), f(k.base[n].q, k.base[n].un)]));
+    return it;
+  }
+  if(rows[0] && PG_REC_SETORES.includes(rows[0].setor)){
+    const ks = Object.keys(k.rec || {}); if(!ks.length) return null;
+    ks.sort((a, b) => k.rec[b].q - k.rec[a].q).forEach(n => it.push([PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]));
     return it;
   }
   if(!k.carrTot) return null;
@@ -31111,7 +31172,7 @@ function PG_insumosCalc(rows){
       if(!rr.length) return;
       const k = PG_matCalc(rr);
       const S = setor[st] || (setor[st] = {});
-      [k.base, k.rech, k.cob].forEach(grp => Object.keys(grp || {}).forEach(n => { const il = PG_invLinhas(n); add(S, n, grp[n].un, dia, grp[n].q); add(geral, n, grp[n].un, dia, grp[n].q, il.length ? 'inv:' + il.join(',') : null); }));
+      [k.base, k.rech, k.cob, k.rec].forEach(grp => Object.keys(grp || {}).forEach(n => { const il = PG_invLinhas(n); add(S, n, grp[n].un, dia, grp[n].q); add(geral, n, grp[n].un, dia, grp[n].q, il.length ? 'inv:' + il.join(',') : null); }));
       k.sem.forEach(x => { const t = sem[st] || (sem[st] = {}); t[x] = (t[x] || 0) + 1; });
     });
   });
@@ -31353,8 +31414,8 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
     const cs2 = { 0:{cellWidth:16,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:24,textColor:[85,85,85],fontSize:7.2},
       3:Object.assign({cellWidth:20}, pl_), 4:{cellWidth:20}, 5:Object.assign({cellWidth:13}, hr), 6:Object.assign({cellWidth:13}, hr),
       7:Object.assign({cellWidth:20}, pl_), 8:{cellWidth:20}, 9:Object.assign({cellWidth:13}, hr), 10:Object.assign({cellWidth:13}, hr), 11:{cellWidth:18} };
-    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 16 - 62 - PG_matAltura(PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null)) / linhas.length)) } }));
-    PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null);
+    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 16 - 62 - PG_matAltura((PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null)) / linhas.length)) } }));
+    PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
     PG_rodape(doc, pag);
     return pag + 1;
   }
@@ -31369,7 +31430,7 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
   const cs = { 0:{cellWidth:20,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:38,textColor:[85,85,85],fontSize:7.2}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:9}, 4:{cellWidth:24}, 5:{cellWidth:16}, 6:{cellWidth:15,halign:'center',textColor:[136,136,136]}, 7:{cellWidth:15,halign:'center',textColor:[136,136,136]} };
   if(rec) cs[8] = { cellWidth:18 };
   doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
-  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, PG_MAT_SETORES.includes(setor) ? PG_matItens(linhas) : null);
+  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
   PG_rodape(doc, pag);
   return pag + 1;
 }
