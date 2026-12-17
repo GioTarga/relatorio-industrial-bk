@@ -30585,7 +30585,7 @@ function PG_render(){
 
 
 /* ── Materiais do plano (Croissant e Giro Dia): consumo estimado a partir do Mapa de rendimentos (campo materiais) ── */
-const PG_MAT_SETORES = ['CROISSANT','PÃO BATATA','GIRO DIA','PADARIA NOTURNO'];
+const PG_MAT_SETORES = ['CROISSANT','PÃO BATATA','GIRO DIA','PADARIA NOTURNO','PADARIA'];
 function PG_matEmbNome(n){ return String(n || '').replace(/\s*\(.*\)/, ''); }
 let PG_mat = null;
 async function PG_carregarMat(){
@@ -30605,7 +30605,7 @@ async function PG_carregarMat(){
   return PG_mat;
 }
 /* ── Salgado / Fritador: insumos pelo Catálogo de Receitas (receita = 1 caixa do produto; sub-receitas de massa/recheio são abertas até o insumo) ── */
-const PG_REC_SETORES = ['SALGADO','FRITADOR'];
+const PG_REC_SETORES = ['SALGADO','FRITADOR','PADARIA'];
 let PG_REC = null;
 function PG_recNorm(t){ return String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9]+/g, ' ').trim(); }
 function PG_recIndexar(lista, mapa){
@@ -30617,9 +30617,9 @@ function PG_recIndexar(lista, mapa){
     r._tot = r._ing.reduce((a, i) => a + (Number(i.qtd) || 0), 0);
     const c = r.cod_produto ? normCod(String(r.cod_produto).trim()) : '';
     if(c) (porCod[c] = porCod[c] || []).push(r);
-    const m = /^(\d+)_/.exec(r.nome || ''); if(m) (porCod[normCod(m[1])] = porCod[normCod(m[1])] || []).push(r);
+    const m = /^(\d+)(?:_|(?=[A-Za-z]))/.exec(r.nome || ''); if(m) (porCod[normCod(m[1])] = porCod[normCod(m[1])] || []).push(r);
     const k = PG_recNorm(r.nome); if(k && !porNome[k]) porNome[k] = r;
-    const k2 = PG_recNorm(String(r.nome || '').replace(/^\d+_/, '')); if(k2 && !porNomeProd[k2]) porNomeProd[k2] = r;
+    const k2 = PG_recNorm(String(r.nome || '').replace(/^\d+_?/, '')); if(k2 && !porNomeProd[k2]) porNomeProd[k2] = r;
   });
   PG_REC = { porCod, porNome, porNomeProd, etapas };
 }
@@ -30641,7 +30641,7 @@ function PG_recAdd(r, out){
   const rec = lst.find(x => x._tot > 0 && Number(x.rendimento) > 0) || lst.find(x => x._tot > 0);
   if(!rec) return false;
   const q = Number(r.quantidade) || 0, u = histNorm(r.unidade || '');
-  const rend = Number(rec.rendimento) || 0;
+  const rend = Number(rec.rendimento) || Number(rec.peso_total) || 0;
   let f = null;
   if(/^kg/.test(u)) f = rend ? q / rend : null;
   else if(/^cx|^caix/.test(u)){
@@ -30651,6 +30651,8 @@ function PG_recAdd(r, out){
     const et = PG_REC.etapas[cod] || [], g = n => { const e = et.find(x => x && x.nome === n); return e && e.qtd != null ? Number(e.qtd) : null; };
     const un = g('Unidades'), cx = g('Caixas');
     f = (un && cx) ? q * cx / un : null;
+    // sem etapas no mapa: peso da unidade pelo nome (ex.: 130G) ÷ rendimento da caixa (kg). Embalagens tipo 2X80G ficam de fora (ambíguo).
+    if(f == null && rend && !/\d\s*X\s*\d/i.test(r.produto || '')){ const mg = /(?:^|[^\d,.])(\d+)\s*G\b/i.exec(r.produto || ''); if(mg) f = q * (Number(mg[1]) / 1000) / rend; }
   }
   if(f == null || !(f > 0)) return false;
   PG_recAbrir(rec, f, out, 0, [rec]);
@@ -30740,9 +30742,11 @@ function PG_matItens(rows){
     if(k.carrM){ it.push(['Carrinhos', PG_matF(k.carrM, 1)]); it.push(['Telas ' + k.telaTipo, PG_matF(k.telasM, 0)]); }
     it.push(['Massa total', PG_matF(k.massaKg, 0) + ' kg']);
     Object.keys(k.base).forEach(n => it.push([PG_matNomeCurto(n), f(k.base[n].q, k.base[n].un)]));
+    recIt().forEach(x => it.push(x));
     return it;
   }
-  if(rows[0] && PG_REC_SETORES.includes(rows[0].setor)){
+  const recIt = () => Object.keys(k.rec || {}).sort((a, b) => k.rec[b].q - k.rec[a].q).map(n => [PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]);
+  if(rows[0] && PG_REC_SETORES.includes(rows[0].setor) && !k.porMassa && !k.carrTot){
     const ks = Object.keys(k.rec || {}); if(!ks.length) return null;
     ks.sort((a, b) => k.rec[b].q - k.rec[a].q).forEach(n => it.push([PG_matNomeCurto(n), f(k.rec[n].q, k.rec[n].un)]));
     return it;
