@@ -5038,6 +5038,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <button class="pg-btn" onclick="PG_exportar('setores')">Folhas dos setores</button>
       <button class="pg-btn" onclick="PG_exportar('lav')">Lavação</button>
       <button class="pg-btn" onclick="PG_exportarInsumos()">Insumos da semana (Almoxarifado)</button>
+      <button class="pg-btn" onclick="PG_exportarInsumosDia()">Insumos do dia (Almoxarifado)</button>
       <button class="pg-btn" onclick="PG_exportar('verso')">Verso (paradas)</button>
       <button class="pg-btn" onclick="PG_exportar('bate')">Bate Pão</button>
       <button class="pg-btn" onclick="PG_exportar('emb')">Embalagem</button>
@@ -31014,8 +31015,8 @@ function PG_lavSalgado(rows, regraFn){
 function PG_folhaLavacao(doc, pag){
   const data = document.getElementById('pgData').value;
   const blocos = [], total = {}, avisos = []; let telasArm = 0;
-  PG_SETORES.forEach(s => {
-    const rows = PG_porSetor(s).filter(r => Number(r.quantidade) > 0); if(!rows.length) return;
+  const processa = (s, rows, rotulo) => {
+    if(!rows.length) return;
     let itens = [];
     if(s === 'SALGADO'){
       const g = PG_lavSalgado(rows);
@@ -31034,9 +31035,12 @@ function PG_folhaLavacao(doc, pag){
       if(k.porMassa && k.telasM > 0){ itens.push(['Tela ' + k.telaTipo, Math.ceil(k.telasM), 'telas', false]); itens.push(['Carrinhos (telas ' + k.telaTipo + ')', Math.ceil(k.carrM), 'carrinhos', false]); }
     }
     if(!itens.length) return;
-    blocos.push({ setor: s, itens });
+    blocos.push({ setor: rotulo, itens });
     itens.forEach(([n, q, un, tela]) => { total[n] = total[n] || { q: 0, un, tela }; total[n].q += q; if(tela && (s === 'SALGADO' || s === 'PÃO BATATA')) telasArm += q; });
-  });
+  };
+  PG_SETORES.forEach(s => processa(s, PG_porSetor(s).filter(r => Number(r.quantidade) > 0), s));
+  // produtos do plantão do mesmo dia (carregados na exportação do expediente)
+  PG_SETORES.forEach(s => processa(s, PG_plRows.filter(r => r.setor === s && Number(r.quantidade) > 0), 'PLANTÃO · ' + s));
   const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  LAVAÇÃO — MATERIAIS DO DIA', 'Programação de produção ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
   doc.text('1. LAVAÇÃO', 12, 31);
@@ -31226,6 +31230,88 @@ async function PG_exportarInsumos(){
   for(let i = 2; i <= n; i++){ doc.setPage(i); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102); doc.text('Almoxarifado · Insumos da semana ' + PG_dataBR(sem.ini) + ' a ' + PG_dataBR(sem.fim) + ' · pág. ' + (i - 1) + '/' + (n - 1), 297 - 12, 210 - 7, { align: 'right' }); }
   doc.deletePage(1);
   doc.save('insumos-semana-' + sem.ini + '.pdf');
+}
+
+// Informativo do ALMOXARIFADO — insumos que serão consumidos na produção de UM dia, por setor (normal + plantão).
+async function PG_exportarInsumosDia(){
+  if(!window.jspdf || !window.jspdf.jsPDF){ alert('Não foi possível carregar a biblioteca de PDF (sem conexão com a internet?). Tente novamente.'); return; }
+  const dia = document.getElementById('pgData').value;
+  if(!dia){ alert('Escolha a data.'); return; }
+  if(PG_dirty && !confirm('Há alterações não salvas. O informativo usa a programação SALVA da data. Exportar mesmo assim?')) return;
+  PG_status('Calculando insumos do dia…');
+  let rows = [];
+  try{
+    const { data, error } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', dia).order('setor').order('ordem');
+    if(error) throw error; rows = data || [];
+    await PG_carregarMat();
+  }catch(e){ PG_status('Erro: ' + (e.message || e), 'dirty'); return; }
+  PG_status('');
+  rows = rows.filter(r => Number(r.quantidade) > 0 && String(r.produto || '').trim());
+  if(!rows.length){ alert('Não há programação salva para ' + PG_dataBR(dia) + '.'); return; }
+  const normal = rows.filter(r => r.turno !== 'PLANTAO'), plantao = rows.filter(r => r.turno === 'PLANTAO');
+  const RN = PG_insumosCalc(normal), RP = PG_insumosCalc(plantao);
+  const RT = PG_insumosCalc(rows);
+  const DS = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+  const pp = dia.split('-').map(Number), dsem = DS[new Date(pp[0], pp[1] - 1, pp[2]).getDay()];
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const TIT = 'BREAD KING  ·  INSUMOS DO DIA — ALMOXARIFADO', SUB = PG_dataBR(dia) + ' · ' + dsem;
+  const W = PG_novaPagina(doc, 'p', TIT, SUB);
+  const H = doc.internal.pageSize.getHeight();
+  const fq = q => PG_matF(q, q < 10 ? 2 : 1);
+  const lista = obj => Object.keys(obj || {}).map(k => obj[k]).sort((a, b) => b.tot - a.tot);
+  const un = r => { const u = String(r.unidade || '').toLowerCase(); return u === 'massa' ? 'massas' : u; };
+  let y = 31;
+  const novaSeNecessario = h => { if(y + h > H - 16){ PG_novaPagina(doc, 'p', TIT, SUB); y = 31; } };
+  const titulo = (txt, cor) => {
+    novaSeNecessario(14);
+    doc.setFont('helvetica','bold'); doc.setFontSize(12.5); doc.setTextColor(...(cor || PG_TEXTO)); doc.text(txt, 12, y); y += 6;
+    doc.setTextColor(...PG_TEXTO);
+  };
+  const bloco = (R, linhasRows, prefixo) => {
+    const setores = PG_SETORES.filter(st => R.setor[st] && Object.keys(R.setor[st]).length);
+    if(!setores.length){ doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text('Nenhum insumo calculado (sem receita cadastrada nos produtos programados).', 12, y); y += 7; return; }
+    setores.forEach(st => {
+      const prods = linhasRows.filter(r => r.setor === st).map(r => (r.produto || '').trim() + ' — ' + PG_matF(Number(r.quantidade), 1) + ' ' + un(r));
+      const txt = doc.splitTextToSize('Produção: ' + prods.join('  ·  '), W - 24);
+      novaSeNecessario(8 + txt.length * 3.6 + 12);
+      doc.setFillColor(34,34,34); doc.rect(12, y, W - 24, 6.2, 'F');
+      doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.text(prefixo + st, 14, y + 4.4);
+      doc.setTextColor(...PG_TEXTO); y += 8.6;
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(85,85,85); doc.text(txt, 12, y + 1); y += txt.length * 3.6 + 1.5; doc.setTextColor(...PG_TEXTO);
+      doc.autoTable(PG_estiloTabela({ startY: y, margin: { left: 12, right: 12, top: 28, bottom: 14 }, head: [['Insumo', 'Un', 'Quantidade']],
+        body: lista(R.setor[st]).map(o => [o.nome, o.un, fq(o.tot)]),
+        styles: { fontSize: 8.6, cellPadding: 1.4, lineColor: PG_LINHA, lineWidth: 0.2 },
+        columnStyles: { 0: { cellWidth: 'auto' }, 1: { cellWidth: 14, halign: 'center' }, 2: { cellWidth: 34, halign: 'right', fontStyle: 'bold' } }, rowPageBreak: 'avoid' }));
+      y = doc.lastAutoTable.finalY + 6;
+    });
+  };
+  titulo('PRODUÇÃO DO DIA — INSUMOS POR SETOR');
+  if(normal.length) bloco(RN, normal, ''); else { doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text('Sem produção normal programada nesta data.', 12, y); y += 8; }
+  if(plantao.length){
+    y += 2; titulo('PLANTÃO — INSUMOS POR SETOR', PG_VERMELHO);
+    bloco(RP, plantao, 'PLANTÃO · ');
+  }
+  // total geral do dia (normal + plantão)
+  const tot = lista(RT.geral);
+  if(tot.length){
+    novaSeNecessario(30); y += 2;
+    titulo('TOTAL GERAL DO DIA' + (plantao.length ? ' (normal + plantão)' : ''));
+    doc.autoTable(PG_estiloTabela({ startY: y, margin: { left: 12, right: 12, top: 28, bottom: 14 }, head: [['Insumo', 'Un', 'Quantidade']],
+      body: tot.map(o => [o.nome, o.un, fq(o.tot)]),
+      styles: { fontSize: 8.6, cellPadding: 1.4, lineColor: PG_LINHA, lineWidth: 0.2 },
+      columnStyles: { 0: { cellWidth: 'auto' }, 1: { cellWidth: 14, halign: 'center' }, 2: { cellWidth: 34, halign: 'right', fontStyle: 'bold' } }, rowPageBreak: 'avoid' }));
+    y = doc.lastAutoTable.finalY + 6;
+  }
+  const semR = {}; [RN.sem, RP.sem].forEach(S => Object.keys(S).forEach(st => Object.keys(S[st]).forEach(n => { (semR[st] = semR[st] || []).push(n); })));
+  const semTxt = Object.keys(semR).map(st => st + ': ' + [...new Set(semR[st])].join('; ')).join('  |  ');
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
+  const nota = doc.splitTextToSize('Consumo ESTIMADO pelo Mapa de rendimentos (massa, recheios e cobertura; não inclui caixas, telas e embalagens). Informativo para antecipar a separação de insumos — não é ordem de produção.' + (semTxt ? ' Sem receita cadastrada (fora da conta): ' + semTxt + '.' : ''), W - 24);
+  novaSeNecessario(nota.length * 3.4 + 4);
+  doc.text(nota, 12, y + 2);
+  const n = doc.getNumberOfPages();
+  for(let i = 2; i <= n; i++){ doc.setPage(i); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102); doc.text('Almoxarifado · Insumos do dia ' + PG_dataBR(dia), 12, H - 8); doc.text('Página ' + (i - 1) + ' de ' + (n - 1), W - 12, H - 8, { align: 'right' }); }
+  doc.deletePage(1);
+  doc.save('insumos-dia-' + dia + '.pdf');
 }
 
 // Tenta a folha em páginas de teste e usa o menor nível de compactação que cabe em 1 página.
@@ -31540,7 +31626,7 @@ async function PG_exportar(chave){
   if(chave === 'prio' && !PG_prioLista.length){ alert('A lista de prioridades está vazia.'); return; }
   await PG_carregarMat();
   PG_plRows = [];
-  if((chave === 'qc' || chave === 'tudo') && PG_turno() === 'NORMAL'){
+  if((chave === 'qc' || chave === 'lav' || chave === 'setores' || chave === 'tudo') && PG_turno() === 'NORMAL'){
     try{
       const { data: pl } = await getSupabaseClient().from('programacao_producao').select('*').eq('data', data).eq('turno', 'PLANTAO').order('setor').order('ordem');
       PG_plRows = pl || [];
