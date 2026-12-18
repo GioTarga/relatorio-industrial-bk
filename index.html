@@ -6350,6 +6350,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     <div class="container">
       <div class="mr-tabs">
         <button type="button" class="mr-tab active" data-mrtab="mapa">Mapa por produto</button>
+        <button type="button" class="mr-tab" data-mrtab="portfolio">Portfólio (completude)</button>
         <button type="button" class="mr-tab" data-mrtab="receitas">Catálogo de Receitas</button>
       </div>
       <div id="mrTabMapa">
@@ -6402,6 +6403,30 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
           </table>
         </div>
       </div>
+      </div>
+
+      <div id="mrTabPortfolio" style="display:none;">
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="label">Produtos no portfólio</div><div class="value" id="pfK1">–</div></div>
+          <div class="kpi-card"><div class="label">100% completos</div><div class="value" id="pfK2">–</div></div>
+          <div class="kpi-card"><div class="label">% do portfólio completo</div><div class="value" id="pfK3">–</div></div>
+          <div class="kpi-card warn"><div class="label">Faltam dados</div><div class="value" id="pfK4">–</div></div>
+        </div>
+        <div class="mr-nota">Um produto está <b>completo</b> quando tem as <b>etapas de conversão</b> do Mapa preenchidas (carrinho, unidades, caixas…) <b>e</b> insumos para calcular consumo (<b>receita</b> vinculada ao produto ou <b>materiais</b> no mapa).</div>
+        <div class="panel">
+          <h2 class="panel-title">Completude por setor</h2>
+          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Setor</th><th class="mr-n">Produtos</th><th class="mr-n">Conversão</th><th class="mr-n">Insumos</th><th class="mr-n">Completos</th><th style="min-width:160px;">% completo</th></tr></thead><tbody id="pfSetores"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <h2 class="panel-title">Produtos</h2>
+          <div class="mr-toolbar">
+            <input type="text" id="pfBusca" placeholder="Buscar produto ou código…">
+            <select id="pfSetor"><option value="">Todos os setores</option></select>
+            <select id="pfStatus"><option value="">Todos os status</option><option value="completo">Completo</option><option value="falta_conv">Falta conversão</option><option value="falta_ins">Falta insumos</option><option value="vazio">Falta tudo</option></select>
+            <button type="button" class="mr-btn-sec" id="pfCsv">Baixar lista (.csv)</button>
+          </div>
+          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Produto</th><th>Setor</th><th>Conversão</th><th>Insumos</th><th>Status</th><th></th></tr></thead><tbody id="pfTbody"><tr><td colspan="6" class="mr-vazio">Abra a aba para carregar…</td></tr></tbody></table></div>
+        </div>
       </div>
 
       <div id="mrTabReceitas" style="display:none;">
@@ -27980,6 +28005,132 @@ document.addEventListener('input', e => { if(e.target.id === 'mrBusca') MR_rende
 document.addEventListener('submit', e => { if(e.target.id === 'mrForm') MR_salvar(e); });
 
 // ─────────────────────────────────────────────
+// MAPA · PORTFÓLIO (completude de cadastro)
+// ─────────────────────────────────────────────
+// Cruza produtos_producao x mapa_rendimentos (conversão + materiais) x receitas (cod_produto).
+// Completo = conversão (alguma etapa com valor) + insumos (receita com ingredientes OU materiais no mapa).
+let PF_DADOS = [], PF_CARREGANDO = false;
+function PF_cod(c){ return String(c == null ? '' : c).trim().replace(/^0+(?=\d)/, ''); }
+async function PF_load(){
+  if(PF_CARREGANDO) return;
+  PF_CARREGANDO = true;
+  const tb = document.getElementById('pfTbody');
+  tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Carregando…</td></tr>';
+  try{
+    const c = getSupabaseClient();
+    const lim = new Promise((_, rej) => setTimeout(() => rej(new Error('o servidor demorou para responder')), 30000));
+    const [pr, mp, rc] = await Promise.race([Promise.all([
+      c.from('produtos_producao').select('codigo,descricao,setor').order('descricao'),
+      c.from('mapa_rendimentos').select('id,codigo,etapas,materiais'),
+      c.from('receitas').select('id,codigo,nome,cod_produto,variantes')
+    ]), lim]);
+    if(pr.error) throw pr.error; if(mp.error) throw mp.error; if(rc.error) throw rc.error;
+    const mapa = {}; (mp.data || []).forEach(m => { mapa[PF_cod(m.codigo)] = m; });
+    const rec = {};
+    (rc.data || []).forEach(r => {
+      const temIng = (r.variantes || []).some(v => (v.ingredientes || []).length);
+      let k = PF_cod(r.cod_produto);
+      if(!k){ const m = String(r.nome || '').match(/^(\d+)(?:_|(?=[A-Za-z]))/); if(m) k = PF_cod(m[1]); }
+      if(!k) return;
+      if(!rec[k] || (temIng && !rec[k].temIng)) rec[k] = { id: r.id, codigo: r.codigo, temIng };
+    });
+    PF_DADOS = (pr.data || [])
+      .filter(p => !/^REC-/i.test(p.codigo || '') && String(p.setor || '').toUpperCase() !== 'MÁQUINAS')
+      .map(p => {
+        const k = PF_cod(p.codigo), m = mapa[k], r = rec[k];
+        const conv = !!(m && (m.etapas || []).some(e => e.qtd != null && e.qtd !== ''));
+        const matOk = !!(m && m.materiais && typeof m.materiais === 'object' && Object.keys(m.materiais).length);
+        const insumos = (r && r.temIng) ? 'receita' : (matOk ? 'materiais' : null);
+        return { codigo: p.codigo, descricao: p.descricao, setor: p.setor || '–', conv, noMapa: !!m, insumos, recId: r ? r.id : null };
+      });
+    const sel = document.getElementById('pfSetor');
+    if(sel.options.length <= 1){
+      const set = [...new Set(PF_DADOS.map(d => d.setor))].sort();
+      sel.innerHTML = '<option value="">Todos os setores</option>' + set.map(x => `<option>${ADM_esc(x)}</option>`).join('');
+    }
+    PF_render();
+  }catch(e){
+    tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Não foi possível carregar (' + ADM_esc(e.message || e) + '). <button type="button" class="mr-btn-sec" id="pfRecarregar">Tentar de novo</button></td></tr>';
+  }finally{ PF_CARREGANDO = false; }
+}
+function PF_status(d){ return d.conv && d.insumos ? 'completo' : (!d.conv && !d.insumos ? 'vazio' : (!d.conv ? 'falta_conv' : 'falta_ins')); }
+function PF_pct(a, b){ return b ? Math.round(a / b * 1000) / 10 : 0; }
+function PF_render(){
+  const tot = PF_DADOS.length, comp = PF_DADOS.filter(d => PF_status(d) === 'completo').length;
+  document.getElementById('pfK1').textContent = tot;
+  document.getElementById('pfK2').textContent = comp;
+  document.getElementById('pfK3').textContent = PF_pct(comp, tot).toLocaleString('pt-BR') + '%';
+  document.getElementById('pfK4').textContent = tot - comp;
+  const por = {};
+  PF_DADOS.forEach(d => { const o = por[d.setor] = por[d.setor] || { n: 0, cv: 0, ins: 0, ok: 0 }; o.n++; if(d.conv) o.cv++; if(d.insumos) o.ins++; if(PF_status(d) === 'completo') o.ok++; });
+  document.getElementById('pfSetores').innerHTML = Object.keys(por).sort((a, b) => PF_pct(por[b].ok, por[b].n) - PF_pct(por[a].ok, por[a].n)).map(s => {
+    const o = por[s], p = PF_pct(o.ok, o.n);
+    return `<tr><td class="mr-prod">${ADM_esc(s)}</td><td class="mr-n">${o.n}</td><td class="mr-n">${o.cv} <span class="mr-nd">(${PF_pct(o.cv, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n">${o.ins} <span class="mr-nd">(${PF_pct(o.ins, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n"><b>${o.ok}</b></td>
+      <td><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden;"><div style="width:${p}%;height:100%;background:${p >= 80 ? '#2e7d32' : p >= 40 ? '#b3860b' : '#c0392b'};"></div></div><b>${p.toLocaleString('pt-BR')}%</b></div></td></tr>`;
+  }).join('');
+  const lista = PF_filtrados();
+  const pode = MR_podeEditar(), podeR = REC_podeEditar();
+  const tb = document.getElementById('pfTbody');
+  if(!lista.length){ tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Nenhum produto encontrado.</td></tr>'; return; }
+  const rot = { completo: '<b style="color:#2e7d32">Completo</b>', falta_conv: '<b style="color:#b3860b">Falta conversão</b>', falta_ins: '<b style="color:#b3860b">Falta insumos</b>', vazio: '<b style="color:#c0392b">Falta tudo</b>' };
+  tb.innerHTML = lista.slice(0, 400).map(d => {
+    const cod = ADM_esc(d.codigo);
+    const bConv = pode ? `<button class="mr-btn-sec" data-pf="conv" data-cod="${cod}">${d.noMapa ? 'Conversão' : '+ Conversão'}</button>` : '';
+    const bRec = d.recId ? `<button class="mr-btn-sec" data-pf="rec" data-id="${d.recId}">Receita</button>` : (podeR ? `<button class="mr-btn-sec" data-pf="novarec" data-cod="${cod}">+ Receita</button>` : '');
+    return `<tr><td class="mr-prod">${ADM_esc(d.descricao)}<span class="mr-obs-sub">${cod}</span></td><td class="mr-setor">${ADM_esc(d.setor)}</td>
+      <td>${d.conv ? '✓' : '<span class="mr-pend">falta</span>'}</td>
+      <td>${d.insumos ? '✓ ' + d.insumos : '<span class="mr-pend">falta</span>'}</td>
+      <td>${rot[PF_status(d)]}</td><td><div class="mr-acoes">${bConv}${bRec}</div></td></tr>`;
+  }).join('') + (lista.length > 400 ? `<tr><td colspan="6" class="mr-vazio">Mostrando 400 de ${lista.length}. Refine a busca ou o filtro.</td></tr>` : '');
+}
+function PF_filtrados(){
+  const q = document.getElementById('pfBusca').value.trim().toUpperCase();
+  const st = document.getElementById('pfStatus').value, se = document.getElementById('pfSetor').value;
+  return PF_DADOS.filter(d => {
+    if(se && d.setor !== se) return false;
+    if(st && PF_status(d) !== st) return false;
+    return !q || String(d.descricao).toUpperCase().includes(q) || String(d.codigo).toUpperCase().includes(q);
+  }).sort((a, b) => (PF_status(a) === 'completo') - (PF_status(b) === 'completo') || String(a.setor).localeCompare(String(b.setor)) || String(a.descricao).localeCompare(String(b.descricao)));
+}
+function PF_csv(){
+  const rows = [['Código', 'Produto', 'Setor', 'Conversão', 'Insumos', 'Status']].concat(PF_filtrados().map(d => [d.codigo, d.descricao, d.setor, d.conv ? 'ok' : 'falta', d.insumos || 'falta', PF_status(d)]));
+  const txt = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'portfolio_completude.csv'; a.click();
+}
+function PF_irConversao(cod){
+  const d = PF_DADOS.find(x => x.codigo === cod); if(!d) return;
+  if(!MR_PRODUTOS.some(p => p.codigo === cod)) MR_PRODUTOS.push({ codigo: d.codigo, descricao: d.descricao, setor: d.setor });
+  REC_aba('mapa');
+  MR_editar(cod);
+}
+async function PF_irReceita(id){
+  REC_aba('receitas');
+  if(!REC_CARREGADO) await REC_load();
+  REC_ver(id);
+}
+async function PF_novaReceita(cod){
+  const d = PF_DADOS.find(x => x.codigo === cod);
+  REC_aba('receitas');
+  if(!REC_CARREGADO) await REC_load();
+  await REC_form(null);
+  const campo = document.getElementById('recCodProd');
+  if(campo){ campo.value = cod; }
+  if(d && !campo) alert('Abri o formulário de nova receita. Informe o código do produto: ' + cod);
+}
+document.addEventListener('click', e => {
+  const t = e.target; if(!t || !t.dataset) return;
+  if(t.dataset.pf === 'conv') PF_irConversao(t.dataset.cod);
+  else if(t.dataset.pf === 'rec') PF_irReceita(t.dataset.id);
+  else if(t.dataset.pf === 'novarec') PF_novaReceita(t.dataset.cod);
+  else if(t.id === 'pfCsv') PF_csv();
+  else if(t.id === 'pfRecarregar') PF_load();
+});
+document.addEventListener('input', e => { if(e.target.id === 'pfBusca') PF_render(); });
+document.addEventListener('change', e => { if(e.target.id === 'pfSetor' || e.target.id === 'pfStatus') PF_render(); });
+
+// ─────────────────────────────────────────────
 // MAPA · CATÁLOGO DE RECEITAS
 // ─────────────────────────────────────────────
 // Receitas P&D (tabela receitas): dados da receita + variantes (ex.: base 100 kg / 25 kg de farinha),
@@ -27996,7 +28147,9 @@ function REC_somaPeso(ings){ return (ings || []).reduce((t, i) => t + (REC_UNS_P
 function REC_aba(nome){
   document.getElementById('mrTabMapa').style.display = nome === 'mapa' ? '' : 'none';
   document.getElementById('mrTabReceitas').style.display = nome === 'receitas' ? '' : 'none';
+  document.getElementById('mrTabPortfolio').style.display = nome === 'portfolio' ? '' : 'none';
   document.querySelectorAll('#page-mapa-rendimentos .mr-tab').forEach(b => b.classList.toggle('active', b.dataset.mrtab === nome));
+  if(nome === 'portfolio') PF_load();
   if(nome === 'receitas'){
     document.getElementById('recBarra').style.display = REC_podeEditar() ? '' : 'none';
     if(!REC_CARREGADO) REC_load(); else REC_render();
