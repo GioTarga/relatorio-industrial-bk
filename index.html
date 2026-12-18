@@ -28878,7 +28878,7 @@ function PL_motivoBase(m){ return String(m || '').split(':')[0]; }
 function PL_initForm(){
   const sSet = document.getElementById('plSetor');
   if(sSet.options.length) return;
-  sSet.innerHTML = '<option value="">Selecione o setor…</option>' + Object.values(ABS_SETORES).map(v => `<option value="${ADM_esc(v)}">${ADM_esc(v)}</option>`).join('');
+  sSet.innerHTML = '<option value="">Selecione o setor…</option>' + Object.values(ABS_SETORES).concat(['Pão c/ Linguiça']).map(v => `<option value="${ADM_esc(v)}">${ADM_esc(v)}</option>`).join('');
   document.getElementById('plMotivo').innerHTML = '<option value="">Selecione o motivo…</option>' + PL_MOTIVOS.map(v => `<option value="${ADM_esc(v)}">${ADM_esc(v)}</option>`).join('');
   document.getElementById('plData').value = ABS_iso(new Date());
   const fim = document.getElementById('plDashFim'), ini = document.getElementById('plDashIni');
