@@ -6412,20 +6412,20 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
           <div class="kpi-card"><div class="label">% do portfólio completo</div><div class="value" id="pfK3">–</div></div>
           <div class="kpi-card warn"><div class="label">Faltam dados</div><div class="value" id="pfK4">–</div></div>
         </div>
-        <div class="mr-nota">Um produto está <b>completo</b> quando tem as <b>etapas de conversão</b> do Mapa preenchidas (carrinho, unidades, caixas…) <b>e</b> insumos para calcular consumo (<b>receita</b> vinculada ao produto ou <b>materiais</b> no mapa).</div>
+        <div class="mr-nota">Um produto está <b>completo</b> quando tem as <b>etapas de conversão</b> do Mapa preenchidas (carrinho, unidades, caixas…) <b>e</b> insumos para calcular consumo (<b>receita</b> vinculada ao produto ou <b>materiais</b> no mapa)<span id="pfCicloTxt"> <b>e</b> <b>tempo de ciclo</b> coletado em Produtividade</span>. <label style="margin-left:10px;white-space:nowrap;"><input type="checkbox" id="pfExigeCiclo" checked> exigir tempo de ciclo</label></div>
         <div class="panel">
           <h2 class="panel-title">Completude por setor</h2>
-          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Setor</th><th class="mr-n">Produtos</th><th class="mr-n">Conversão</th><th class="mr-n">Insumos</th><th class="mr-n">Completos</th><th style="min-width:160px;">% completo</th></tr></thead><tbody id="pfSetores"></tbody></table></div>
+          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Setor</th><th class="mr-n">Produtos</th><th class="mr-n">Conversão</th><th class="mr-n">Insumos</th><th class="mr-n">Ciclo</th><th class="mr-n">Completos</th><th style="min-width:160px;">% completo</th></tr></thead><tbody id="pfSetores"></tbody></table></div>
         </div>
         <div class="panel">
           <h2 class="panel-title">Produtos</h2>
           <div class="mr-toolbar">
             <input type="text" id="pfBusca" placeholder="Buscar produto ou código…">
             <select id="pfSetor"><option value="">Todos os setores</option></select>
-            <select id="pfStatus"><option value="">Todos os status</option><option value="completo">Completo</option><option value="falta_conv">Falta conversão</option><option value="falta_ins">Falta insumos</option><option value="vazio">Falta tudo</option></select>
+            <select id="pfStatus"><option value="">Todos os status</option><option value="completo">Completo</option><option value="falta_conv">Falta conversão</option><option value="falta_ins">Falta insumos</option><option value="falta_ciclo">Falta tempo de ciclo</option><option value="vazio">Falta tudo</option></select>
             <button type="button" class="mr-btn-sec" id="pfCsv">Baixar lista (.csv)</button>
           </div>
-          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Produto</th><th>Setor</th><th>Conversão</th><th>Insumos</th><th>Status</th><th></th></tr></thead><tbody id="pfTbody"><tr><td colspan="6" class="mr-vazio">Abra a aba para carregar…</td></tr></tbody></table></div>
+          <div class="mr-table-wrap"><table class="mr-table"><thead><tr><th>Produto</th><th>Setor</th><th>Conversão</th><th>Insumos</th><th>Tempo de ciclo</th><th>Status</th><th></th></tr></thead><tbody id="pfTbody"><tr><td colspan="7" class="mr-vazio">Abra a aba para carregar…</td></tr></tbody></table></div>
         </div>
       </div>
 
@@ -28008,23 +28008,37 @@ document.addEventListener('submit', e => { if(e.target.id === 'mrForm') MR_salva
 // MAPA · PORTFÓLIO (completude de cadastro)
 // ─────────────────────────────────────────────
 // Cruza produtos_producao x mapa_rendimentos (conversão + materiais) x receitas (cod_produto).
-// Completo = conversão (alguma etapa com valor) + insumos (receita com ingredientes OU materiais no mapa).
+// Completo = conversão (alguma etapa com valor) + insumos (receita com ingredientes OU materiais no mapa) + tempo de ciclo (Produtividade; opcional pelo checkbox).
 let PF_DADOS = [], PF_CARREGANDO = false;
 function PF_cod(c){ return String(c == null ? '' : c).trim().replace(/^0+(?=\d)/, ''); }
 async function PF_load(){
   if(PF_CARREGANDO) return;
   PF_CARREGANDO = true;
   const tb = document.getElementById('pfTbody');
-  tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Carregando…</td></tr>';
+  tb.innerHTML = '<tr><td colspan="7" class="mr-vazio">Carregando…</td></tr>';
   try{
     const c = getSupabaseClient();
     const lim = new Promise((_, rej) => setTimeout(() => rej(new Error('o servidor demorou para responder')), 30000));
-    const [pr, mp, rc] = await Promise.race([Promise.all([
+    const [pr, mp, rc, co, tm] = await Promise.race([Promise.all([
       c.from('produtos_producao').select('codigo,descricao,setor').order('descricao'),
       c.from('mapa_rendimentos').select('id,codigo,etapas,materiais'),
-      c.from('receitas').select('id,codigo,nome,cod_produto,variantes')
+      c.from('receitas').select('id,codigo,nome,cod_produto,variantes'),
+      c.from('produtividade_corridas').select('id,produto,tempo_medio_seg'),
+      c.from('produtividade_tempos_massa').select('corrida_id,tempo_seg')
     ]), lim]);
     if(pr.error) throw pr.error; if(mp.error) throw mp.error; if(rc.error) throw rc.error;
+    // Tempo de ciclo: média do tempo médio das corridas (ou dos tempos coletados por massa) por produto (nome normalizado)
+    const nm = t => String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+    const tmpCorr = {};
+    (tm.error ? [] : (tm.data || [])).forEach(t => { if(Number(t.tempo_seg) > 0) (tmpCorr[t.corrida_id] = tmpCorr[t.corrida_id] || []).push(Number(t.tempo_seg)); });
+    const ciclo = {};
+    (co.error ? [] : (co.data || [])).forEach(r => {
+      const k = nm(r.produto); if(!k) return;
+      const v = Number(r.tempo_medio_seg) > 0 ? [Number(r.tempo_medio_seg)] : (tmpCorr[r.id] || []);
+      if(!v.length) return;
+      const o = ciclo[k] = ciclo[k] || { soma: 0, n: 0 };
+      o.soma += v.reduce((a, b) => a + b, 0) / v.length; o.n++;
+    });
     const mapa = {}; (mp.data || []).forEach(m => { mapa[PF_cod(m.codigo)] = m; });
     const rec = {};
     (rc.data || []).forEach(r => {
@@ -28041,7 +28055,8 @@ async function PF_load(){
         const conv = !!(m && (m.etapas || []).some(e => e.qtd != null && e.qtd !== ''));
         const matOk = !!(m && m.materiais && typeof m.materiais === 'object' && Object.keys(m.materiais).length);
         const insumos = (r && r.temIng) ? 'receita' : (matOk ? 'materiais' : null);
-        return { codigo: p.codigo, descricao: p.descricao, setor: p.setor || '–', conv, noMapa: !!m, insumos, recId: r ? r.id : null };
+        const cy = ciclo[nm(p.descricao)];
+        return { codigo: p.codigo, descricao: p.descricao, setor: p.setor || '–', conv, noMapa: !!m, insumos, recId: r ? r.id : null, cicloSeg: cy ? cy.soma / cy.n : null, cicloN: cy ? cy.n : 0 };
       });
     const sel = document.getElementById('pfSetor');
     if(sel.options.length <= 1){
@@ -28053,7 +28068,12 @@ async function PF_load(){
     tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Não foi possível carregar (' + ADM_esc(e.message || e) + '). <button type="button" class="mr-btn-sec" id="pfRecarregar">Tentar de novo</button></td></tr>';
   }finally{ PF_CARREGANDO = false; }
 }
-function PF_status(d){ return d.conv && d.insumos ? 'completo' : (!d.conv && !d.insumos ? 'vazio' : (!d.conv ? 'falta_conv' : 'falta_ins')); }
+function PF_exigeCiclo(){ const e = document.getElementById('pfExigeCiclo'); return !e || e.checked; }
+function PF_fmtCiclo(s){ if(!(s > 0)) return ''; s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function PF_status(d){
+  const base = d.conv && d.insumos ? 'completo' : (!d.conv && !d.insumos ? 'vazio' : (!d.conv ? 'falta_conv' : 'falta_ins'));
+  return base === 'completo' && PF_exigeCiclo() && !(d.cicloSeg > 0) ? 'falta_ciclo' : base;
+}
 function PF_pct(a, b){ return b ? Math.round(a / b * 1000) / 10 : 0; }
 function PF_render(){
   const tot = PF_DADOS.length, comp = PF_DADOS.filter(d => PF_status(d) === 'completo').length;
@@ -28062,17 +28082,17 @@ function PF_render(){
   document.getElementById('pfK3').textContent = PF_pct(comp, tot).toLocaleString('pt-BR') + '%';
   document.getElementById('pfK4').textContent = tot - comp;
   const por = {};
-  PF_DADOS.forEach(d => { const o = por[d.setor] = por[d.setor] || { n: 0, cv: 0, ins: 0, ok: 0 }; o.n++; if(d.conv) o.cv++; if(d.insumos) o.ins++; if(PF_status(d) === 'completo') o.ok++; });
+  PF_DADOS.forEach(d => { const o = por[d.setor] = por[d.setor] || { n: 0, cv: 0, ins: 0, cy: 0, ok: 0 }; o.n++; if(d.conv) o.cv++; if(d.insumos) o.ins++; if(d.cicloSeg > 0) o.cy++; if(PF_status(d) === 'completo') o.ok++; });
   document.getElementById('pfSetores').innerHTML = Object.keys(por).sort((a, b) => PF_pct(por[b].ok, por[b].n) - PF_pct(por[a].ok, por[a].n)).map(s => {
     const o = por[s], p = PF_pct(o.ok, o.n);
-    return `<tr><td class="mr-prod">${ADM_esc(s)}</td><td class="mr-n">${o.n}</td><td class="mr-n">${o.cv} <span class="mr-nd">(${PF_pct(o.cv, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n">${o.ins} <span class="mr-nd">(${PF_pct(o.ins, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n"><b>${o.ok}</b></td>
+    return `<tr><td class="mr-prod">${ADM_esc(s)}</td><td class="mr-n">${o.n}</td><td class="mr-n">${o.cv} <span class="mr-nd">(${PF_pct(o.cv, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n">${o.ins} <span class="mr-nd">(${PF_pct(o.ins, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n">${o.cy} <span class="mr-nd">(${PF_pct(o.cy, o.n).toLocaleString('pt-BR')}%)</span></td><td class="mr-n"><b>${o.ok}</b></td>
       <td><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden;"><div style="width:${p}%;height:100%;background:${p >= 80 ? '#2e7d32' : p >= 40 ? '#b3860b' : '#c0392b'};"></div></div><b>${p.toLocaleString('pt-BR')}%</b></div></td></tr>`;
   }).join('');
   const lista = PF_filtrados();
   const pode = MR_podeEditar(), podeR = REC_podeEditar();
   const tb = document.getElementById('pfTbody');
-  if(!lista.length){ tb.innerHTML = '<tr><td colspan="6" class="mr-vazio">Nenhum produto encontrado.</td></tr>'; return; }
-  const rot = { completo: '<b style="color:#2e7d32">Completo</b>', falta_conv: '<b style="color:#b3860b">Falta conversão</b>', falta_ins: '<b style="color:#b3860b">Falta insumos</b>', vazio: '<b style="color:#c0392b">Falta tudo</b>' };
+  if(!lista.length){ tb.innerHTML = '<tr><td colspan="7" class="mr-vazio">Nenhum produto encontrado.</td></tr>'; return; }
+  const rot = { completo: '<b style="color:#2e7d32">Completo</b>', falta_conv: '<b style="color:#b3860b">Falta conversão</b>', falta_ins: '<b style="color:#b3860b">Falta insumos</b>', falta_ciclo: '<b style="color:#b3860b">Falta tempo de ciclo</b>', vazio: '<b style="color:#c0392b">Falta tudo</b>' };
   tb.innerHTML = lista.slice(0, 400).map(d => {
     const cod = ADM_esc(d.codigo);
     const bConv = pode ? `<button class="mr-btn-sec" data-pf="conv" data-cod="${cod}">${d.noMapa ? 'Conversão' : '+ Conversão'}</button>` : '';
@@ -28080,8 +28100,9 @@ function PF_render(){
     return `<tr><td class="mr-prod">${ADM_esc(d.descricao)}<span class="mr-obs-sub">${cod}</span></td><td class="mr-setor">${ADM_esc(d.setor)}</td>
       <td>${d.conv ? '✓' : '<span class="mr-pend">falta</span>'}</td>
       <td>${d.insumos ? '✓ ' + d.insumos : '<span class="mr-pend">falta</span>'}</td>
+      <td>${d.cicloSeg > 0 ? '✓ ' + PF_fmtCiclo(d.cicloSeg) + ' <span class="mr-nd">(' + d.cicloN + ')</span>' : '<span class="mr-pend">falta</span>'}</td>
       <td>${rot[PF_status(d)]}</td><td><div class="mr-acoes">${bConv}${bRec}</div></td></tr>`;
-  }).join('') + (lista.length > 400 ? `<tr><td colspan="6" class="mr-vazio">Mostrando 400 de ${lista.length}. Refine a busca ou o filtro.</td></tr>` : '');
+  }).join('') + (lista.length > 400 ? `<tr><td colspan="7" class="mr-vazio">Mostrando 400 de ${lista.length}. Refine a busca ou o filtro.</td></tr>` : '');
 }
 function PF_filtrados(){
   const q = document.getElementById('pfBusca').value.trim().toUpperCase();
@@ -28093,7 +28114,7 @@ function PF_filtrados(){
   }).sort((a, b) => (PF_status(a) === 'completo') - (PF_status(b) === 'completo') || String(a.setor).localeCompare(String(b.setor)) || String(a.descricao).localeCompare(String(b.descricao)));
 }
 function PF_csv(){
-  const rows = [['Código', 'Produto', 'Setor', 'Conversão', 'Insumos', 'Status']].concat(PF_filtrados().map(d => [d.codigo, d.descricao, d.setor, d.conv ? 'ok' : 'falta', d.insumos || 'falta', PF_status(d)]));
+  const rows = [['Código', 'Produto', 'Setor', 'Conversão', 'Insumos', 'Tempo de ciclo (m:ss)', 'Status']].concat(PF_filtrados().map(d => [d.codigo, d.descricao, d.setor, d.conv ? 'ok' : 'falta', d.insumos || 'falta', PF_fmtCiclo(d.cicloSeg) || 'falta', PF_status(d)]));
   const txt = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
@@ -28128,7 +28149,7 @@ document.addEventListener('click', e => {
   else if(t.id === 'pfRecarregar') PF_load();
 });
 document.addEventListener('input', e => { if(e.target.id === 'pfBusca') PF_render(); });
-document.addEventListener('change', e => { if(e.target.id === 'pfSetor' || e.target.id === 'pfStatus') PF_render(); });
+document.addEventListener('change', e => { if(e.target.id === 'pfSetor' || e.target.id === 'pfStatus' || e.target.id === 'pfExigeCiclo'){ if(e.target.id === 'pfExigeCiclo'){ const t = document.getElementById('pfCicloTxt'); if(t) t.style.display = e.target.checked ? '' : 'none'; } PF_render(); } });
 
 // ─────────────────────────────────────────────
 // MAPA · CATÁLOGO DE RECEITAS
