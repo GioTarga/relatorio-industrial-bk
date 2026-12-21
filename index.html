@@ -20038,7 +20038,8 @@ const EQUIV_GRUPOS=[
   ['8000','3577'],            // Mini pão francês pré-assado
   ['3579','1194690-1'],       // Pão mini sovadinho
   ['7197','6230'],            // Pastel nata carne 130g (Loja ↔ BK Café)
-  ['7077','7134','6228']    // Mini 15g: PCT 750G ↔ PCT 400G ↔ assado café (mostra as massas da OP, sem conversão)
+  ['7077','7134','6228'],   // Mini 15g: PCT 750G ↔ PCT 400G ↔ assado café (mostra as massas da OP, sem conversão)
+  ['7737','7733'],['7740','7734'],['7739','7736'],['7738','7735'] // Mini empada 60G (estoque) ↔ 6X60G (produção)
 ];
 const EQUIV_GRUPO={};EQUIV_GRUPOS.forEach((g,ix)=>g.forEach(c=>{EQUIV_GRUPO[c]=ix+1;}));
 // ─────────────────────────────────────────────
@@ -28985,6 +28986,19 @@ function PL_editar(id){
   document.getElementById('plTitulo').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// Copia um pedido já emitido para o formulário como NOVO pedido (data de hoje); ajuste o que mudou e salve
+function PL_duplicar(id){
+  PL_editar(id);
+  PL_EDIT_ID = null;
+  const p = PL_juntar().find(x => x.id === id);
+  document.getElementById('plData').value = ABS_iso(new Date());
+  document.getElementById('plTitulo').textContent = 'Novo pedido (cópia do nº ' + (p ? p.numero : '') + ')';
+  document.getElementById('plSalvar').textContent = 'Salvar plantão';
+  document.getElementById('plLimpar').textContent = 'Cancelar cópia';
+  PL_fb('Cópia carregada. Ajuste a data e o que mudar, depois clique em Salvar plantão.');
+  document.getElementById('plData').focus();
+}
+
 async function PL_salvar(){
   const data = document.getElementById('plData').value, setor = document.getElementById('plSetor').value, motivo = PL_motivoFinal();
   if(!data){ PL_fb('Informe a data do plantão.', 'err'); return; }
@@ -29066,7 +29080,7 @@ function PL_renderHistorico(){
   if(!lista.length){ tb.innerHTML = '<tr><td colspan="8" class="abs-vazio">' + (busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.') + '</td></tr>'; return; }
   const podeExc = PL_podeExcluir();
   tb.innerHTML = lista.map(p => `<tr><td class="abs-c">${p.numero}</td><td>${ABS_br(p.data)}</td><td>${ADM_esc(p.setor)}</td><td>${ADM_esc(p.motivo)}</td><td class="abs-c">${p.itens.length}</td><td class="pl-num">${PL_HRS(p.horas)}</td><td class="pl-num">${PL_BRL(p.custo)}</td>
-    <td class="pl-num"><button type="button" class="pl-btn-mini" data-plpdf="${p.id}">PDF</button>${PL_podeGravar() ? `<button type="button" class="pl-btn-mini" data-pled="${p.id}">Editar</button>` : ''}${podeExc ? `<button type="button" class="pl-btn-mini" data-plexc="${p.id}">Excluir</button>` : ''}</td></tr>`).join('');
+    <td class="pl-num"><button type="button" class="pl-btn-mini" data-plpdf="${p.id}">PDF</button>${PL_podeGravar() ? `<button type="button" class="pl-btn-mini" data-pldup="${p.id}">Duplicar</button><button type="button" class="pl-btn-mini" data-pled="${p.id}">Editar</button>` : ''}${podeExc ? `<button type="button" class="pl-btn-mini" data-plexc="${p.id}">Excluir</button>` : ''}</td></tr>`).join('');
 }
 
 async function PL_excluir(id){
@@ -29308,6 +29322,7 @@ document.addEventListener('click', e => {
     if(p) PL_pdf(p, p.itens);
     return;
   }
+  if(t.dataset && t.dataset.pldup){ PL_duplicar(t.dataset.pldup); return; }
   if(t.dataset && t.dataset.pled){ PL_editar(t.dataset.pled); return; }
   if(t.dataset && t.dataset.plexc){ PL_excluir(t.dataset.plexc); }
 });
