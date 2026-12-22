@@ -32130,7 +32130,15 @@ async function VQ_load(force){
     VQ.estData = ult.data && ult.data[0] ? ult.data[0].data : null;
     VQ.estoque = VQ.estData ? await VQ_all(() => cli.from('estoque_historico').select('tipo,codigo,descricao,familia,estoque,reserva,saldo,un').eq('data', VQ.estData).order('codigo')) : [];
     VQ.prod = await VQ_all(() => cli.from('producao_diaria').select('data,setor,produto,codigo_produto,producao_real,unidade').gte('data', ini2).order('data'));
-    const cat = await VQ_all(() => cli.from('produtos_producao').select('codigo,descricao,setor').order('codigo'));
+    const cat = await VQ_all(() => cli.from('produtos_producao').select('codigo,descricao,setor,unidade').order('codigo'));
+    try{
+      const mp = await VQ_all(() => cli.from('mapa_rendimentos').select('codigo,etapas').order('codigo'));
+      VQ.mapa = {}; mp.forEach(m => { VQ.mapa[VQ_nc(m.codigo)] = m.etapas; });
+      const ini3 = new Date(); ini3.setDate(ini3.getDate() - 180);
+      const pg = await VQ_all(() => cli.from('programacao_producao').select('codigo,unidade,data').gte('data', VQ_iso(ini3)).order('data'));
+      const cnt = {}; pg.forEach(r => { if(!r.unidade) return; const c = VQ_nc(r.codigo); const o = cnt[c] = cnt[c] || {}; o[r.unidade] = (o[r.unidade] || 0) + 1; });
+      VQ.progUn = {}; Object.keys(cnt).forEach(c => { VQ.progUn[c] = Object.keys(cnt[c]).sort((a, b) => cnt[c][b] - cnt[c][a])[0]; });
+    }catch(e){ VQ.mapa = {}; VQ.progUn = {}; }
     VQ.cat = {}; cat.forEach(c => { VQ.cat[VQ_nc(c.codigo)] = c; });
     const setores = [...new Set(cat.map(c => c.setor).filter(Boolean))].sort();
     const sel = document.getElementById('vqSetor'), atual = sel.value;
@@ -32158,6 +32166,33 @@ function VQ_vendaPorCod(jan){
   const m = {};
   jan.forEach(v => { const c = VQ_nc(v.codigo_material); const o = m[c] = m[c] || { q:0, v:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; o.v += Number(v.valor_nota) || 0; });
   return m;
+}
+// converte a previsão (na unidade do estoque/venda) para a unidade em que a produção é programada
+function VQ_progConv(c, prev, unEst){
+  const norm = u => { u = String(u || '').trim().toLowerCase(); if(/^massa/.test(u)) return 'Massas'; if(/^cx|^caixa/.test(u)) return 'Caixas'; if(/^carrinho/.test(u)) return 'Carrinhos'; if(/^unid/.test(u)) return 'Unid'; if(u === 'kg') return 'Kg'; if(/^bloco/.test(u)) return 'Blocos'; return ''; };
+  const cat = VQ.cat[VQ_nc(c)];
+  const alvo = norm((VQ.progUn || {})[VQ_nc(c)]) || norm(cat && cat.unidade);
+  if(!alvo) return null;
+  const ue = String(unEst || '').toUpperCase();
+  if(alvo === 'Kg' && ue === 'KG') return { v:prev, u:'Kg', d:1 };
+  if(alvo === 'Unid' && ue === 'UN') return { v:prev, u:'Unid', d:0 };
+  if(alvo === 'Caixas' && ue === 'CX') return { v:prev, u:'Caixas', d:0 };
+  const et = (VQ.mapa || {})[VQ_nc(c)]; if(!Array.isArray(et)) return null;
+  const g = n => { const x = et.find(e => e && e.nome === n); const q = x ? Number(x.qtd) : NaN; return q > 0 ? q : null; };
+  let rend = null; // quantidade da unidade do estoque por 1 massa
+  if(ue === 'PCT') rend = g('Pacotes') || (g('Unidades') && g('Unidades por pacote') ? g('Unidades') / g('Unidades por pacote') : null);
+  else if(ue === 'UN') rend = g('Unidades');
+  else if(ue === 'CX') rend = g('Caixas');
+  if(!rend) return null;
+  const massas = prev / rend;
+  if(alvo === 'Massas') return { v:massas, u:'Massas', d:1 };
+  let f = null, d = 0;
+  if(alvo === 'Carrinhos'){ f = g('Carrinho'); d = 1; }
+  else if(alvo === 'Caixas'){ f = g('Caixas') || (g('Pacotes') && g('Pacotes por caixa') ? g('Pacotes') / g('Pacotes por caixa') : null); }
+  else if(alvo === 'Unid'){ f = g('Unidades'); }
+  else if(alvo === 'Blocos'){ f = g('Blocos'); }
+  if(!f) return null;
+  return { v:massas * f, u:alvo, d:d };
 }
 function VQ_un(cod){ const e = VQ.estoque.find(x => VQ_nc(x.codigo) === VQ_nc(cod)); return e && e.un ? e.un : 'un'; }
 function VQ_setorDe(cod){ const c = VQ.cat[VQ_nc(cod)]; return c && c.setor ? c.setor : '—'; }
@@ -32284,13 +32319,13 @@ function VQ_previsao(J){
     if(!VQ_passa(c, desc)) return;
     const saldo = e ? (e.saldo != null ? Number(e.saldo) : (Number(e.estoque) || 0) - (Number(e.reserva) || 0)) : null;
     const falta = saldo == null ? null : Math.max(0, prev - saldo);
-    linhas.push({ c, desc, setor:VQ_setorDe(c), un:e ? e.un : VQ_un(c), prev, saldo, falta });
+    const unI = e ? e.un : VQ_un(c); linhas.push({ c, desc, setor:VQ_setorDe(c), un:unI, prev, saldo, falta, conv:falta == null ? null : VQ_progConv(c, falta, unI) });
   });
   const comFalta = linhas.filter(l => l.falta > 0);
   VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
   const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
-  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Previsão de produção' + (per === 'semana' ? ' (semana)' : '') + '</th></tr></thead><tbody>' +
-    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td></tr>').join('') + '</tbody>';
+  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Previsão de produção' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Em unidade de programação</th></tr></thead><tbody>' +
+    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td><td><b>' + (l.falta === 0 ? '0' : l.conv ? VQ_n(l.conv.v, l.conv.d) + ' ' + l.conv.u : '–') + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
   VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Previsão de produção' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
