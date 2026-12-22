@@ -6526,7 +6526,8 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
 
       <div id="vqPrev" style="display:none">
         <div class="vq-bar" style="margin-top:0">
-          <div class="vq-f"><label>Dia a prever</label><input type="date" id="vqDiaAlvo"></div>
+          <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="dia">Dia</option><option value="semana">Semana (seg–sáb)</option></select></div>
+          <div class="vq-f"><label>Dia / semana do dia</label><input type="date" id="vqDiaAlvo"></div>
           <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
         </div>
         <div class="kpi-grid" id="vqPrevK"></div>
@@ -32248,7 +32249,7 @@ function VQ_pv(J){
 }
 /* 3. Previsão de demanda */
 function VQ_previsao(J){
-  const alvo = document.getElementById('vqDiaAlvo').value, modo = document.getElementById('vqPrevFiltro').value;
+  const alvo = document.getElementById('vqDiaAlvo').value, modo = document.getElementById('vqPrevFiltro').value, per = document.getElementById('vqPrevPer').value;
   if(!alvo){ document.getElementById('vqPrevT').innerHTML = ''; return; }
   const dow = new Date(alvo + 'T12:00:00').getDay(), nomes = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
   // total por dia e por produto, dentro das últimas 8 semanas
@@ -32256,14 +32257,30 @@ function VQ_previsao(J){
   const un = document.getElementById('vqUn').value;
   const lin = VQ.vendas.filter(v => v.data >= li && (!un || v.unidade === un));
   const dias = [...new Set(lin.map(v => v.data))].sort();
-  const mesmoDow = dias.filter(d => new Date(d + 'T12:00:00').getDay() === dow);
-  const usaDow = mesmoDow.length >= 2, base = usaDow ? mesmoDow : dias;
-  const porC = {}; lin.forEach(v => { if(base.indexOf(v.data) < 0) return; const c = VQ_nc(v.codigo_material); const o = porC[c] = porC[c] || { q:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; });
-  document.getElementById('vqPrevNota').textContent = 'base: ' + (usaDow ? 'média das ' + nomes[dow] + 's (' + mesmoDow.length + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
+  const dowDe = d => new Date(d + 'T12:00:00').getDay();
+  const porC = {};
+  // soma a previsão de um dia da semana (média do mesmo dia da semana; se há < 2 amostras, média geral)
+  const somaDow = (dw) => {
+    const mesmo = dias.filter(d => dowDe(d) === dw), usa = mesmo.length >= 2, base = usa ? mesmo : dias, n = Math.max(1, base.length);
+    lin.forEach(v => { if(base.indexOf(v.data) < 0) return; const c = VQ_nc(v.codigo_material); const o = porC[c] = porC[c] || { q:0, desc:v.descricao }; o.q += (Number(v.qtde_vendida) || 0) / n; });
+    return usa;
+  };
+  let nota;
+  if(per === 'semana'){
+    const ini = new Date(alvo + 'T12:00:00'); ini.setDate(ini.getDate() - (dow === 0 ? -1 : dow - 1)); // segunda-feira da semana (domingo → segunda seguinte)
+    const fim = new Date(ini); fim.setDate(fim.getDate() + 5);
+    const fmt = d => String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0');
+    let pobres = 0; for(let dw = 1; dw <= 6; dw++){ if(!somaDow(dw)) pobres++; }
+    nota = 'semana de ' + fmt(ini) + ' a ' + fmt(fim) + ' (seg–sáb) · soma da média de cada dia da semana nas últimas 8 semanas' + (pobres ? ' — ' + pobres + ' dia(s) da semana com poucas amostras usaram a média geral' : '');
+  } else {
+    const usa = somaDow(dow), qtd = dias.filter(d => dowDe(d) === dow).length;
+    nota = 'base: ' + (usa ? 'média das ' + nomes[dow] + 's (' + qtd + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
+  }
+  document.getElementById('vqPrevNota').textContent = nota;
   const estMap = {}; VQ.estoque.forEach(e => { estMap[VQ_nc(e.codigo)] = e; });
   const linhas = [];
   Object.keys(porC).forEach(c => {
-    const e = estMap[c], prev = porC[c].q / Math.max(1, base.length), desc = (e && e.descricao) || porC[c].desc;
+    const e = estMap[c], prev = porC[c].q, desc = (e && e.descricao) || porC[c].desc;
     if(!VQ_passa(c, desc)) return;
     const saldo = e ? (e.saldo != null ? Number(e.saldo) : (Number(e.estoque) || 0) - (Number(e.reserva) || 0)) : null;
     const falta = saldo == null ? null : Math.max(0, prev - saldo);
@@ -32272,14 +32289,14 @@ function VQ_previsao(J){
   const comFalta = linhas.filter(l => l.falta > 0);
   VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
   const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
-  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista</th><th>Saldo em estoque</th><th>Sugestão de produção</th></tr></thead><tbody>' +
+  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Sugestão de produção</th></tr></thead><tbody>' +
     tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
-  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
+  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
-['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
+['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro','vqPrevPer'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
 document.getElementById('vqBusca').addEventListener('input', VQ_render);
 document.getElementById('vqAtualizar').addEventListener('click', () => VQ_load(true));
 </script>
