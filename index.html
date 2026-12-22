@@ -30598,7 +30598,7 @@ function PG_nomeBase(d){ return histNorm(d).replace(/\s*-?\s*(cx|fd|pct)?\s*c\/.
 async function PG_carregarMaquinas(){
   PG_maqs = [];
   try{
-    const { data, error } = await getSupabaseClient().from('maquinas').select('identificacao, setor, capacidade_nominal, capacidade_unidade').order('identificacao');
+    const { data, error } = await getSupabaseClient().from('maquinas').select('identificacao, setor, capacidade_nominal, capacidade_unidade, equipe').order('identificacao');
     if(error) throw error;
     PG_maqs = data || [];
   }catch(e){ PG_maqs = []; }
