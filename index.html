@@ -31803,16 +31803,24 @@ function PG_paginaResumo(doc, pag){
 }
 
 
+// Folha do setor + verso (paradas e absenteísmo) logo em seguida: na impressão frente e verso, cada ordem fica com o seu verso
+function PG_folhaSetorComVerso(doc, setor, nomeTela, modo, pag){
+  const antes = pag;
+  pag = PG_folhaSetor(doc, setor, nomeTela, modo, pag);
+  if(pag > antes) pag = PG_paginaVerso(doc, pag, nomeTela);
+  return pag;
+}
 // Folha do VERSO (A4 vertical): apontamento de paradas não programadas, impressa no verso das folhas dos setores
 const PG_MOTIVOS_PARADA = ['Falha mecânica','Falta de massa','Falta de recheio','Falta de insumo (ingrediente)','Recheio fora do padrão','Massa fora do padrão','Falta de caixas','Falta de carrinhos','Falta de telas','Falta de colaboradores'];
-function PG_paginaVerso(doc, pag){
+function PG_paginaVerso(doc, pag, setorNome){
   const data = document.getElementById('pgData').value;
   const W = PG_novaPagina(doc, 'p', 'APONTAMENTO DE PARADAS NÃO PROGRAMADAS', 'Bread King  ·  ' + PG_dataTxt(data));
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...PG_TEXTO);
   doc.text('Setor:', 12, 30); doc.setDrawColor(...PG_LINHA); doc.line(23, 30.5, 100, 30.5);
+  if(setorNome){ doc.setFont('helvetica','bold'); doc.text(String(setorNome), 25, 29.6); doc.setFont('helvetica','normal'); }
   doc.text('Data:', 106, 30); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), 117, 30);
   doc.setFont('helvetica','normal'); doc.text('Líder:', 142, 30); doc.line(153, 30.5, W - 12, 30.5);
-  const nL = 11, hCel = (297 - 36 - 9 - 16) / nL;
+  const nL = 7, hCel = 18;   // 7 linhas de parada; o restante da folha é o formulário de absenteísmo
   doc.autoTable(PG_estiloTabela({
     startY: 35, margin: { left: 12, right: 12 },
     head: [['Tempo parado (min)','Motivo da parada (marque com X)','Descrição / produto e máquina']],
@@ -31839,6 +31847,36 @@ function PG_paginaVerso(doc, pag){
     }
   }));
   const H = doc.internal.pageSize.getHeight();
+  // Formulário de absenteísmo (metade de baixo da folha)
+  let ya = doc.lastAutoTable.finalY + 7;
+  doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...PG_VERMELHO);
+  doc.text('ABSENTEÍSMO E SAÍDAS ANTECIPADAS', 12, ya);
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
+  doc.text('Líder: registre quem faltou e quem saiu antes do fim do turno (almoço, 13h, meio-dia etc.).', 12, ya + 4);
+  doc.setTextColor(...PG_TEXTO);
+  const rh = 8.2, nA = Math.max(4, Math.floor((H - 18 - (ya + 7) - 8 - 9) / rh));
+  doc.autoTable(PG_estiloTabela({
+    startY: ya + 7, margin: { left: 12, right: 12 },
+    head: [['Nome do colaborador','Faltou (X)','Saiu mais cedo (X)','Horário de saída','Motivo / observação']],
+    body: Array.from({ length: nA }, () => ['', '', '', '', '']),
+    bodyStyles: { minCellHeight: rh },
+    columnStyles: { 0:{cellWidth:62}, 1:{cellWidth:20}, 2:{cellWidth:28}, 3:{cellWidth:26}, 4:{cellWidth:'auto'} },
+    didDrawCell: h => {
+      if(h.section !== 'body') return;
+      if(h.column.index === 1 || h.column.index === 2){
+        doc.setDrawColor(...PG_TEXTO); doc.setLineWidth(0.25);
+        doc.rect(h.cell.x + h.cell.width / 2 - 1.8, h.cell.y + h.cell.height / 2 - 1.8, 3.6, 3.6); doc.setLineWidth(0.2);
+      }
+      if(h.column.index === 3){
+        doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(136,136,136);
+        doc.text(':', h.cell.x + h.cell.width / 2, h.cell.y + h.cell.height / 2 + 1, { align: 'center' });
+        doc.setTextColor(...PG_TEXTO);
+      }
+    }
+  }));
+  const yt = doc.lastAutoTable.finalY + 6;
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...PG_TEXTO);
+  doc.text('Total de faltas: ______', 12, yt); doc.text('Total de saídas antecipadas: ______', 72, yt);
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
   doc.text('Uma linha por parada. Marque o motivo e escreva o tempo parado. Entregar junto com a folha do setor ao final do turno.', 12, H - 8);
   doc.setTextColor(...PG_TEXTO);
@@ -31941,7 +31979,7 @@ const PG_VERSOES = {
 };
 function PG_montar(doc, chave, pag){
   if(chave === 'lav') pag = PG_folhaLavacao(doc, pag);
-  if(chave === 'setores'){ pag = PG_folhaLavacao(doc, pag); PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); }); pag = PG_paginaVerso(doc, pag); }
+  if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); }); pag = PG_folhaLavacao(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
   if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
@@ -31968,9 +32006,8 @@ async function PG_exportar(chave){
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   let pag = 1;
   if(chave === 'tudo'){
+    PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetorComVerso(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
     pag = PG_folhaLavacao(doc, pag);
-    PG_SETORES.forEach(s => { pag = PG_folhaSetor(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
-    pag = PG_paginaVerso(doc, pag);
     ['emb','qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
   }else pag = PG_montar(doc, chave, pag);
   doc.deletePage(1);
