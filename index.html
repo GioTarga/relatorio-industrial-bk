@@ -30666,6 +30666,17 @@ function PG_pecasPorUn(r){
   return 0;
 }
 // Pessoas necessárias por máquina (cadastro maquinas.equipe). Linhas na mesma máquina contam uma vez só no total do setor.
+// Setores sem máquina por linha: equipe fixa do setor (Giro do meio = GIRO DIA)
+const PG_EQUIPE_SETOR = { 'GIRO DIA': 5, 'CROISSANT': 10, 'PÃO BATATA': 3 };
+// Equipe por linha: devolve { n, g } (g = grupo; linhas do mesmo grupo são a mesma equipe e contam uma vez no total do setor)
+function PG_equipeLinha(setor, r){
+  if(PG_EQUIPE_SETOR[setor]) return { n: PG_EQUIPE_SETOR[setor], g: setor };
+  if(setor === 'PADARIA'){   // Baguete e Ciabatta: mesma equipe de 5; demais produtos na Mesa: 5 pessoas + 1 padeiro + 1 auxiliar
+    return /baguete|ciabatta/.test(histNorm(r.produto)) ? { n: 5, g: 'baguete-ciabatta' } : { n: 7, g: 'mesa' };
+  }
+  const n = PG_pessoasMaq(setor, r.maquina);
+  return n != null ? { n, g: 'm:' + PG_maqKey(r.maquina) } : { n: null, g: 'm:' + PG_maqKey(r.maquina) };
+}
 function PG_pessoasMaq(setor, maq){
   const k = PG_maqKey(maq); if(!k) return null;
   const m = PG_maqLista(setor).find(x => PG_maqKey(x.identificacao) === k);
@@ -31658,12 +31669,13 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
     const cs2 = { 0:{cellWidth:16,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:24,textColor:[85,85,85],fontSize:7.2},
       3:Object.assign({cellWidth:20}, pl_), 4:{cellWidth:20}, 5:Object.assign({cellWidth:13}, hr), 6:Object.assign({cellWidth:13}, hr),
       7:Object.assign({cellWidth:20}, pl_), 8:{cellWidth:20}, 9:Object.assign({cellWidth:13}, hr), 10:Object.assign({cellWidth:13}, hr), 11:{cellWidth:18} };
-    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 16 - 62 - PG_matAltura((PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null)) / linhas.length)) } }));
-    PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
+    doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: head2, body: body2, columnStyles: cs2, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 16 - 62 - 0) / linhas.length)) } }));
+    PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, null);   // tabela de Materiais e Insumos retirada das folhas (pedido do Gio, 22/12)
     PG_rodape(doc, pag);
     return pag + 1;
   }
-  const pn = modo === 'destino' ? [] : linhas.map(r => PG_pessoasMaq(setor, r.maquina));
+  const eq = modo === 'destino' ? [] : linhas.map(r => PG_equipeLinha(setor, r));
+  const pn = eq.map(e => e.n);
   const comPN = pn.some(x => x != null);
   const head = ['Cód.','Produto', modo === 'destino' ? 'Destino' : 'Máquina / turno', 'Planejado','Produzido','Pessoas','Início','Fim'];
   if(comPN) head.splice(3, 0, 'Pessoas nec.');
@@ -31685,12 +31697,12 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
   let yTot = doc.lastAutoTable.finalY + 4;
   if(comPN){
     const vistas = {}; let tot = 0, sem = 0;
-    linhas.forEach((r, i) => { const k = PG_maqKey(r.maquina); if(!k || vistas[k]) return; vistas[k] = 1; if(pn[i] != null) tot += pn[i]; else sem++; });
+    eq.forEach(e => { if(!e.g || e.g === 'm:' || vistas[e.g]) return; vistas[e.g] = 1; if(e.n != null) tot += e.n; else sem++; });
     doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...PG_VERMELHO);
     doc.text('Total de pessoas necessárias para o setor: ' + tot + (sem ? '  (+ ' + sem + ' linha' + (sem > 1 ? 's' : '') + ' sem equipe cadastrada)' : ''), 12, yTot + 3);
     doc.setTextColor(...PG_TEXTO); yTot += 6;
   }
-  PG_paradasEObs(doc, W, yTot, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
+  PG_paradasEObs(doc, W, yTot, null);   // tabela de Materiais e Insumos retirada das folhas (pedido do Gio, 22/12)
   PG_rodape(doc, pag);
   return pag + 1;
 }
