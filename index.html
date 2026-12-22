@@ -30667,7 +30667,7 @@ function PG_pecasPorUn(r){
 }
 // Pessoas necessárias por máquina (cadastro maquinas.equipe). Linhas na mesma máquina contam uma vez só no total do setor.
 // Setores sem máquina por linha: equipe fixa do setor (Giro do meio = GIRO DIA)
-const PG_EQUIPE_SETOR = { 'GIRO DIA': 5, 'CROISSANT': 10, 'PÃO BATATA': 3 };
+const PG_EQUIPE_SETOR = { 'GIRO DIA': 5, 'CROISSANT': 10, 'PÃO BATATA': 3, 'PÃO C/ LINGUIÇA': 6 };
 // Equipe por linha: devolve { n, g } (g = grupo; linhas do mesmo grupo são a mesma equipe e contam uma vez no total do setor)
 function PG_equipeLinha(setor, r){
   if(PG_EQUIPE_SETOR[setor]) return { n: PG_EQUIPE_SETOR[setor], g: setor };
