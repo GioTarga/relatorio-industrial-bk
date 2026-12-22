@@ -30665,6 +30665,13 @@ function PG_pecasPorUn(r){
   }
   return 0;
 }
+// Pessoas necessárias por máquina (cadastro maquinas.equipe). Linhas na mesma máquina contam uma vez só no total do setor.
+function PG_pessoasMaq(setor, maq){
+  const k = PG_maqKey(maq); if(!k) return null;
+  const m = PG_maqLista(setor).find(x => PG_maqKey(x.identificacao) === k);
+  const n = m ? parseInt(m.equipe, 10) : NaN;
+  return n > 0 ? n : null;
+}
 function PG_maqLista(setor){ return PG_maqs.filter(m => String(m.setor).toUpperCase() === String(setor).toUpperCase()); }
 // Menu de máquinas do setor (cadastro); setor sem máquina cadastrada continua com texto livre
 function PG_maqCampo(i){
@@ -31656,18 +31663,34 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
     PG_rodape(doc, pag);
     return pag + 1;
   }
+  const pn = modo === 'destino' ? [] : linhas.map(r => PG_pessoasMaq(setor, r.maquina));
+  const comPN = pn.some(x => x != null);
   const head = ['Cód.','Produto', modo === 'destino' ? 'Destino' : 'Máquina / turno', 'Planejado','Produzido','Pessoas','Início','Fim'];
+  if(comPN) head.splice(3, 0, 'Pessoas nec.');
   if(rec) head.push('Recheio (cx)');
-  const body = linhas.map(r => {
+  const body = linhas.map((r, i) => {
     const mq = modo === 'destino' ? (PG_destinoFinal(r) || '-') : ((r.maquina || '-') + (r.observacao ? '\nOBS: ' + r.observacao : ''));
     const l = [r.codigo || '', r.produto, mq, PG_qtdTxt(r), '', '', ':', ':'];
+    if(comPN) l.splice(3, 0, pn[i] != null ? String(pn[i]) : '-');
     if(rec) l.push('');
     return l;
   });
   const cs = { 0:{cellWidth:20,fontStyle:'bold'}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:38,textColor:[85,85,85],fontSize:7.2}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:9}, 4:{cellWidth:24}, 5:{cellWidth:16}, 6:{cellWidth:15,halign:'center',textColor:[136,136,136]}, 7:{cellWidth:15,halign:'center',textColor:[136,136,136]} };
   if(rec) cs[8] = { cellWidth:18 };
+  if(comPN){
+    Object.keys(cs).map(Number).sort((a,b)=>b-a).forEach(k => { if(k >= 3){ cs[k+1] = cs[k]; delete cs[k]; } });
+    cs[3] = { cellWidth:17, halign:'center', fontStyle:'bold', fontSize:9 };
+  }
   doc.autoTable(PG_estiloTabela({ startY: 35, margin: { left: 12, right: 12 }, head: [head], body, columnStyles: cs, styles: { font: 'helvetica', fontSize: [8,7.5,7,6.5][PG_nivel], textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: [1.6,1.1,0.8,0.5][PG_nivel], valign: 'middle' }, bodyStyles: { minCellHeight: Math.max([7,6,5.2,4.4][PG_nivel], Math.min(9, (210 - 35 - 9 - 62) / linhas.length)) } }));
-  PG_paradasEObs(doc, W, doc.lastAutoTable.finalY + 4, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
+  let yTot = doc.lastAutoTable.finalY + 4;
+  if(comPN){
+    const vistas = {}; let tot = 0, sem = 0;
+    linhas.forEach((r, i) => { const k = PG_maqKey(r.maquina); if(!k || vistas[k]) return; vistas[k] = 1; if(pn[i] != null) tot += pn[i]; else sem++; });
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...PG_VERMELHO);
+    doc.text('Total de pessoas necessárias para o setor: ' + tot + (sem ? '  (+ ' + sem + ' linha' + (sem > 1 ? 's' : '') + ' sem equipe cadastrada)' : ''), 12, yTot + 3);
+    doc.setTextColor(...PG_TEXTO); yTot += 6;
+  }
+  PG_paradasEObs(doc, W, yTot, (PG_MAT_SETORES.includes(setor) || PG_REC_SETORES.includes(setor)) ? PG_matItens(linhas) : null);
   PG_rodape(doc, pag);
   return pag + 1;
 }
