@@ -31896,10 +31896,7 @@ function PG_paginaResumo(doc, pag){
 
 // Folha do setor + verso (paradas e absenteísmo) logo em seguida: na impressão frente e verso, cada ordem fica com o seu verso
 function PG_folhaSetorComVerso(doc, setor, nomeTela, modo, pag){
-  const antes = pag;
-  pag = PG_folhaSetor(doc, setor, nomeTela, modo, pag);
-  if(pag > antes) pag = PG_paginaVerso(doc, pag, nomeTela);
-  return pag;
+  return PG_folhaSetor(doc, setor, nomeTela, modo, pag);   // o verso (paradas/absenteísmo) agora sai uma única vez no fim do PDF (pedido do Gio, 22/12)
 }
 // Folha do VERSO (A4 vertical): apontamento de paradas não programadas, impressa no verso das folhas dos setores
 const PG_MOTIVOS_PARADA = ['Falha mecânica','Falta de massa','Falta de recheio','Falta de insumo (ingrediente)','Recheio fora do padrão','Massa fora do padrão','Falta de caixas','Falta de carrinhos','Falta de telas','Falta de colaboradores'];
@@ -32070,7 +32067,7 @@ const PG_VERSOES = {
 };
 function PG_montar(doc, chave, pag){
   if(chave === 'lav') pag = PG_folhaLavacao(doc, pag);
-  if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); }); pag = PG_folhaLavacao(doc, pag); }
+  if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); }); pag = PG_folhaLavacao(doc, pag); pag = PG_paginaVerso(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
   if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
@@ -32099,6 +32096,7 @@ async function PG_exportar(chave){
   if(chave === 'tudo'){
     PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetorComVerso(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
     pag = PG_folhaLavacao(doc, pag);
+    pag = PG_paginaVerso(doc, pag);   // uma única folha de paradas/absenteísmo (imprimir quantas cópias precisar)
     ['emb','qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
   }else pag = PG_montar(doc, chave, pag);
   doc.deletePage(1);
