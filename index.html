@@ -31791,7 +31791,9 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
 
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
 let PG_plRows = [];   // linhas do PLANTÃO da data (só preenchido na exportação do expediente, para as folhas de Química e Cozinha)
-function PG_paginaTodos(doc, titulo, nome, tipo, pag){
+function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
+  nv = nv || 0;
+  const pgIni = doc.internal.getNumberOfPages();
   const data = document.getElementById('pgData').value;
   const W = PG_novaPagina(doc, 'p', titulo, 'Programação de produção ' + PG_dataTxt(data));
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
@@ -31817,14 +31819,16 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag){
     });
   }
   const disp = 297 - 38 - 16; const cell = Math.max(3.6, Math.min(7.5, disp / (body.length + 3)));
-  const fs = cell < 4.6 ? 5.8 : (cell < 5.4 ? 6.4 : (cell < 6.4 ? 7 : 7.6));
+  let fs = cell < 4.6 ? 5.8 : (cell < 5.4 ? 6.4 : (cell < 6.4 ? 7 : 7.6));
+  let padV = Math.max(0.5, (cell - fs * 0.42) / 2);
+  if(nv > 0){ fs = [0,6.8,6.2,5.6,5.2][nv]; padV = [0,0.7,0.5,0.35,0.25][nv]; }
   const head = tipo === 'embalagem' ? ['Cód.','Produto','Planejado','Embalar p/ loja','Destino / instrução'] : ['Cód.','Produto','Planejado','Produzido','Pessoas','Início','Fim'];
   const cs = tipo === 'embalagem'
     ? { 0:{cellWidth:16}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:23}, 3:{cellWidth:26,halign:'center',fontStyle:'bold'}, 4:{cellWidth:44,fontStyle:'bold'} }
     : { 0:{cellWidth:16}, 1:{cellWidth:'auto',fontStyle:'bold'}, 2:{cellWidth:23,halign:'center'}, 3:{cellWidth:20}, 4:{cellWidth:14}, 5:{cellWidth:12,halign:'center',textColor:[136,136,136]}, 6:{cellWidth:12,halign:'center',textColor:[136,136,136]} };
   doc.autoTable(PG_estiloTabela({
     startY: 35, margin: { left: 12, right: 12, bottom: 12 }, head: [head], body, columnStyles: cs,
-    styles: { font:'helvetica', fontSize: fs, textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: { top: Math.max(0.5, (cell - fs * 0.42) / 2), bottom: Math.max(0.5, (cell - fs * 0.42) / 2), left: 1.6, right: 1.6 }, valign: 'middle' },
+    styles: { font:'helvetica', fontSize: fs, textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: { top: padV, bottom: padV, left: 1.6, right: 1.6 }, valign: 'middle' },
     didParseCell: h => {
       if(tipo !== 'embalagem' || h.section !== 'body' || (h.column.index !== 3 && h.column.index !== 4) || h.row.cells[0].colSpan > 1) return;
       const tem = h.cell.raw && h.cell.raw !== '-';
@@ -31833,6 +31837,11 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag){
       if(algum) Object.values(h.row.cells).forEach(c => { c.styles.fillColor = [255,241,241]; });
     }
   }));
+  // a folha tem que caber em 1 página: se transbordou, descarta e refaz com fonte/espaçamento menores
+  if(doc.internal.getNumberOfPages() > pgIni + 1 && nv < 4){
+    while(doc.internal.getNumberOfPages() > pgIni) doc.deletePage(doc.internal.getNumberOfPages());
+    return PG_paginaTodos(doc, titulo, nome, tipo, pag, nv + 1);
+  }
   if(tipo === 'embalagem'){
     doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
     doc.text('Linhas destacadas trazem instrução de destino e a quantidade a embalar para a loja.', 12, 297 - 8);
