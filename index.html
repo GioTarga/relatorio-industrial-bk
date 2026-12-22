@@ -6526,13 +6526,13 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
 
       <div id="vqPrev" style="display:none">
         <div class="vq-bar" style="margin-top:0">
-          <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="dia">Dia</option><option value="semana">Semana (seg–sáb)</option></select></div>
+          <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="semana">Semana (seg–sáb)</option><option value="dia">Dia</option></select></div>
           <div class="vq-f"><label>Dia / semana do dia</label><input type="date" id="vqDiaAlvo"></div>
           <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
         </div>
         <div class="kpi-grid" id="vqPrevK"></div>
-        <div class="panel"><h2 class="panel-title">Maior sugestão de produção</h2><div style="position:relative;height:340px"><canvas id="vqPrevChart"></canvas></div></div>
-        <div class="panel"><h2 class="panel-title">Sugestão por produto <span class="vq-sub" id="vqPrevNota"></span></h2>
+        <div class="panel"><h2 class="panel-title">Maior previsão de produção</h2><div style="position:relative;height:340px"><canvas id="vqPrevChart"></canvas></div></div>
+        <div class="panel"><h2 class="panel-title">Previsão de produção por produto <span class="vq-sub" id="vqPrevNota"></span></h2>
           <div class="vq-tw"><table class="vq-t" id="vqPrevT"></table></div></div>
       </div>
     </div>
@@ -32289,10 +32289,10 @@ function VQ_previsao(J){
   const comFalta = linhas.filter(l => l.falta > 0);
   VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
   const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
-  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Sugestão de produção</th></tr></thead><tbody>' +
+  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Previsão de produção' + (per === 'semana' ? ' (semana)' : '') + '</th></tr></thead><tbody>' +
     tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
-  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
+  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Previsão de produção' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
