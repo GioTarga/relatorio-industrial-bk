@@ -32158,6 +32158,7 @@ function VQ_vendaPorCod(jan){
   jan.forEach(v => { const c = VQ_nc(v.codigo_material); const o = m[c] = m[c] || { q:0, v:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; o.v += Number(v.valor_nota) || 0; });
   return m;
 }
+function VQ_un(cod){ const e = VQ.estoque.find(x => VQ_nc(x.codigo) === VQ_nc(cod)); return e && e.un ? e.un : 'un'; }
 function VQ_setorDe(cod){ const c = VQ.cat[VQ_nc(cod)]; return c && c.setor ? c.setor : '—'; }
 function VQ_passa(cod, desc){
   const st = document.getElementById('vqSetor').value, b = document.getElementById('vqBusca').value.trim().toLowerCase();
@@ -32203,11 +32204,11 @@ function VQ_cobertura(J){
   const ord = { 'Crítico':0, 'Atenção':1, 'OK':2, 'Parado':3 };
   const tab = linhas.filter(l => !stF || l.st === stF).sort((a, b) => ord[a.st] - ord[b.st] || (a.cob == null ? 1e9 : a.cob) - (b.cob == null ? 1e9 : b.cob));
   const pill = { 'Crítico':'c', 'Atenção':'a', 'OK':'o', 'Parado':'p' };
-  document.getElementById('vqCobT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Saldo</th><th>Venda/dia</th><th>Cobertura (dias)</th><th>Status</th></tr></thead><tbody>' +
-    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + VQ_n(l.med) + '</td><td><b>' + (l.cob == null ? '–' : VQ_n(l.cob)) + '</b></td><td><span class="vq-pill ' + pill[l.st] + '">' + l.st + '</span></td></tr>').join('') + '</tbody>';
+  document.getElementById('vqCobT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Saldo</th><th>Venda média</th><th>Cobertura</th><th>Status</th></tr></thead><tbody>' +
+    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + VQ_n(l.med) + ' ' + VQ_esc(l.un || '') + '/dia</td><td><b>' + (l.cob == null ? '–' : VQ_n(l.cob) + ' dias') + '</b></td><td><span class="vq-pill ' + pill[l.st] + '">' + l.st + '</span></td></tr>').join('') + '</tbody>';
   const top = linhas.filter(l => l.cob != null).sort((a, b) => a.cob - b.cob).slice(0, 15);
   VQ_chart('vqCobChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 34)), datasets:[{ label:'Dias de estoque', data:top.map(l => Math.max(0, Number(l.cob.toFixed(1)))), backgroundColor:top.map(l => l.cob < 2 ? '#A10101' : l.cob < 5 ? '#F2B705' : '#2e7d4f') }] },
-    options:{ indexAxis:'y', plugins:{ legend:{ display:false } }, scales:{ x:{ title:{ display:true, text:'dias de estoque' } }, y:{ ticks:{ font:{ size:10 } } } } } });
+    options:{ indexAxis:'y', plugins:{ legend:{ display:false } }, scales:{ x:{ title:{ display:true, text: 'dias de cobertura' } }, y:{ ticks:{ font:{ size:10 } } } } } });
 }
 /* 2. Produção × Venda */
 function VQ_fator(r, desc){
@@ -32240,9 +32241,9 @@ function VQ_pv(J){
   VQ_kpis('vqPvK', [['Produtos com produção na janela', linhas.length], ['Comparáveis (unidade converte)', comp.length], ['Produzido ÷ vendido (comparáveis)', tv > 0 ? VQ_n(tp / tv * 100, 0) + '%' : '–'], ['Sem conversão (massa/carrinho/bloco)', linhas.filter(l => l.sem > 0 && l.prod === 0).length, 'warn']]);
   const ord = linhas.slice().sort((a, b) => b.venda - a.venda);
   document.getElementById('vqPvT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Produzido</th><th>Vendido</th><th>Produzido − vendido</th><th>Produzido ÷ vendido</th></tr></thead><tbody>' +
-    ord.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + (l.prod > 0 ? VQ_n(l.prod, 0) : '<span title="unidade sem conversão">n/c</span>') + '</td><td>' + VQ_n(l.venda, 0) + '</td><td>' + (l.prod > 0 ? VQ_n(l.saldo, 0) : '–') + '</td><td><b>' + (l.prod > 0 && l.razao != null ? VQ_n(l.razao, 0) + '%' : '–') + '</b></td></tr>').join('') + '</tbody>';
+    ord.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + (l.prod > 0 ? VQ_n(l.prod, 0) + ' ' + VQ_esc(VQ_un(l.c)) : '<span title="unidade sem conversão">n/c</span>') + '</td><td>' + VQ_n(l.venda, 0) + ' ' + VQ_esc(VQ_un(l.c)) + '</td><td>' + (l.prod > 0 ? VQ_n(l.saldo, 0) + ' ' + VQ_esc(VQ_un(l.c)) : '–') + '</td><td><b>' + (l.prod > 0 && l.razao != null ? VQ_n(l.razao, 0) + '%' : '–') + '</b></td></tr>').join('') + '</tbody>';
   const top = ord.filter(l => l.prod > 0).slice(0, 12);
-  VQ_chart('vqPvChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Produzido', data:top.map(l => Math.round(l.prod)), backgroundColor:'#A10101' }, { label:'Vendido', data:top.map(l => Math.round(l.venda)), backgroundColor:'#F2B705' }] },
+  VQ_chart('vqPvChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Produzido (un. de venda)', data:top.map(l => Math.round(l.prod)), backgroundColor:'#A10101' }, { label:'Vendido', data:top.map(l => Math.round(l.venda)), backgroundColor:'#F2B705' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 /* 3. Previsão de demanda */
@@ -32266,15 +32267,15 @@ function VQ_previsao(J){
     if(!VQ_passa(c, desc)) return;
     const saldo = e ? (e.saldo != null ? Number(e.saldo) : (Number(e.estoque) || 0) - (Number(e.reserva) || 0)) : null;
     const falta = saldo == null ? null : Math.max(0, prev - saldo);
-    linhas.push({ c, desc, setor:VQ_setorDe(c), un:e ? e.un : '', prev, saldo, falta });
+    linhas.push({ c, desc, setor:VQ_setorDe(c), un:e ? e.un : VQ_un(c), prev, saldo, falta });
   });
   const comFalta = linhas.filter(l => l.falta > 0);
   VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
   const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
   document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista</th><th>Saldo em estoque</th><th>Sugestão de produção</th></tr></thead><tbody>' +
-    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0)) + '</b></td></tr>').join('') + '</tbody>';
+    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
-  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
+  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
