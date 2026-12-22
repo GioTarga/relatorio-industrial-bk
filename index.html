@@ -1919,6 +1919,27 @@ body{background:#fff;color:#000}
 
 
 #page-pcp-estoque .print-header .ph-title{font-size:14px;font-weight:700;text-align:center}
+  /* Venda × Produção */
+  #page-venda-analise .vq-bar{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin:6px 0 12px; }
+  #page-venda-analise .vq-f{ display:flex; flex-direction:column; gap:4px; }
+  #page-venda-analise .vq-grow{ flex:1 1 240px; }
+  #page-venda-analise .vq-f label{ font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--ink-soft); font-weight:700; }
+  #page-venda-analise input, #page-venda-analise select{ padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:13.5px; background:#fff; font-family:inherit; }
+  #page-venda-analise .vq-btn{ background:var(--red); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-weight:700; cursor:pointer; }
+  #page-venda-analise .vq-info{ font-size:12.5px; color:var(--ink-soft); margin-bottom:12px; }
+  #page-venda-analise .vq-tabs{ display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  #page-venda-analise .vq-tab{ background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 14px; font-weight:700; cursor:pointer; color:var(--ink-soft); }
+  #page-venda-analise .vq-tab.active{ background:var(--red); border-color:var(--red); color:#fff; }
+  #page-venda-analise .vq-sub{ font-size:11.5px; font-weight:500; color:var(--ink-soft); margin-left:8px; text-transform:none; letter-spacing:0; }
+  #page-venda-analise .vq-filtros{ margin-bottom:10px; }
+  #page-venda-analise .vq-tw{ overflow:auto; max-height:520px; }
+  #page-venda-analise .vq-t{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  #page-venda-analise .vq-t th{ position:sticky; top:0; background:#fbf1dc; text-align:right; padding:7px 8px; font-size:10.5px; letter-spacing:.8px; text-transform:uppercase; color:var(--ink-soft); }
+  #page-venda-analise .vq-t th:first-child, #page-venda-analise .vq-t td:first-child, #page-venda-analise .vq-t th.l, #page-venda-analise .vq-t td.l{ text-align:left; }
+  #page-venda-analise .vq-t td{ padding:6px 8px; border-bottom:1px solid #f3e6cc; text-align:right; }
+  #page-venda-analise .vq-pill{ display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700; }
+  #page-venda-analise .vq-pill.c{ background:#fbe2dc; color:#a10101; } #page-venda-analise .vq-pill.a{ background:#fff1c9; color:#8a6500; }
+  #page-venda-analise .vq-pill.o{ background:#e1f3e6; color:#2e7d4f; } #page-venda-analise .vq-pill.p{ background:#eee; color:#666; }
   #page-mapa-rendimentos .mr-row{ display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   #page-mapa-rendimentos .mr-field{ display:flex; flex-direction:column; gap:4px; }
   #page-mapa-rendimentos .mr-grow{ flex:1 1 360px; }
@@ -3588,6 +3609,10 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <button class="nav-item" data-page="absenteismo">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M9 16l2 2 4-4"/></svg>
         Plantões e Absenteísmo
+      </button>
+      <button class="nav-item" data-page="venda-analise">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
+        Venda × Produção
       </button>
       <button class="nav-item" data-page="usuarios-admin" id="navUsuariosAdmin" style="display:none;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -6459,6 +6484,59 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     </div>
   </div>
 
+  <div id="page-venda-analise" class="report-page" style="display:none;">
+    <div class="topbar">
+      <div class="brand">
+        <div class="text-block">
+          <div class="eyebrow">Bread King · PCP</div>
+          <h1>Venda × Produção</h1>
+          <div class="subtitle">Cobertura de estoque, produção contra venda e previsão de demanda (venda diária do CIGAM)</div>
+        </div>
+      </div>
+    </div>
+    <div class="container">
+      <div class="vq-bar">
+        <div class="vq-f"><label>Unidade de venda</label><select id="vqUn"><option value="">001 + 002</option><option value="002">002 · Porto Belo</option><option value="001">001 · Chapecó</option></select></div>
+        <div class="vq-f"><label>Janela</label><select id="vqJan"><option value="7">Últimos 7 dias</option><option value="14" selected>Últimos 14 dias</option><option value="30">Últimos 30 dias</option></select></div>
+        <div class="vq-f"><label>Setor</label><select id="vqSetor"><option value="">Todos</option></select></div>
+        <div class="vq-f vq-grow"><label>Buscar produto</label><input id="vqBusca" placeholder="código ou nome"></div>
+        <button type="button" class="vq-btn" id="vqAtualizar">Atualizar dados</button>
+      </div>
+      <div class="vq-info" id="vqInfo">Carregando…</div>
+      <div class="vq-tabs">
+        <button type="button" class="vq-tab active" data-vq="cob">Cobertura de estoque</button>
+        <button type="button" class="vq-tab" data-vq="pv">Produção × Venda</button>
+        <button type="button" class="vq-tab" data-vq="prev">Previsão de demanda</button>
+      </div>
+
+      <div id="vqCob">
+        <div class="kpi-grid" id="vqCobK"></div>
+        <div class="panel"><h2 class="panel-title">Menor cobertura (dias de estoque)</h2><div style="position:relative;height:340px"><canvas id="vqCobChart"></canvas></div></div>
+        <div class="panel"><h2 class="panel-title">Produtos <span class="vq-sub">cobertura = saldo (estoque − reserva) ÷ venda média por dia de venda</span></h2>
+          <div class="vq-filtros"><select id="vqCobSt"><option value="">Todos os status</option><option>Crítico</option><option>Atenção</option><option>OK</option><option>Parado</option></select></div>
+          <div class="vq-tw"><table class="vq-t" id="vqCobT"></table></div></div>
+      </div>
+
+      <div id="vqPv" style="display:none">
+        <div class="kpi-grid" id="vqPvK"></div>
+        <div class="panel"><h2 class="panel-title">Produzido × vendido (maiores vendas)</h2><div style="position:relative;height:360px"><canvas id="vqPvChart"></canvas></div></div>
+        <div class="panel"><h2 class="panel-title">Por produto <span class="vq-sub">produção convertida para a unidade da venda (Unidade/Kg direto; Caixas pelo “C/N” do nome). Massas, carrinhos e blocos não convertem.</span></h2>
+          <div class="vq-tw"><table class="vq-t" id="vqPvT"></table></div></div>
+      </div>
+
+      <div id="vqPrev" style="display:none">
+        <div class="vq-bar" style="margin-top:0">
+          <div class="vq-f"><label>Dia a prever</label><input type="date" id="vqDiaAlvo"></div>
+          <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
+        </div>
+        <div class="kpi-grid" id="vqPrevK"></div>
+        <div class="panel"><h2 class="panel-title">Maior sugestão de produção</h2><div style="position:relative;height:340px"><canvas id="vqPrevChart"></canvas></div></div>
+        <div class="panel"><h2 class="panel-title">Sugestão por produto <span class="vq-sub" id="vqPrevNota"></span></h2>
+          <div class="vq-tw"><table class="vq-t" id="vqPrevT"></table></div></div>
+      </div>
+    </div>
+  </div>
+
   <div id="page-usuarios-admin" class="report-page" style="display:none;">
     <div class="topbar">
       <div class="brand">
@@ -6872,7 +6950,8 @@ const BK_MODULOS = [
   { id:'expedicao',               rotulo:'Expedição',                 tabelas:['ocupacao','familias','produtos'] },
   { id:'rastreamento',            rotulo:'Rastreamento',              tabelas:['rastreamento_carrinhos'] },
   { id:'mapa-rendimentos',        rotulo:'Mapa de Rendimentos',       tabelas:['mapa_rendimentos','produtos_producao','receitas','produto_lead_time'] },
-  { id:'absenteismo',             rotulo:'Plantões e Absenteísmo',    tabelas:['ausencias','plantoes_pedidos','plantoes_itens'] }
+  { id:'absenteismo',             rotulo:'Plantões e Absenteísmo',    tabelas:['ausencias','plantoes_pedidos','plantoes_itens'] },
+  { id:'venda-analise',           rotulo:'Venda × Produção',          tabelas:[] }
 ];
 function BK_perfil(){ return BK_PERFIS[BK_AUTH.nivel] || null; }
 // Telas já adaptadas ao celular ativam o viewport responsivo; as demais seguem com o layout de computador (zoom-out)
@@ -7034,6 +7113,8 @@ document.querySelectorAll('.nav-item').forEach(btn=>{
     if(target === 'mapa-rendimentos' && typeof MR_load === 'function') MR_load();
     document.getElementById('page-absenteismo').style.display = target === 'absenteismo' ? 'block' : 'none';
     if(target === 'absenteismo' && typeof ABS_load === 'function'){ ABS_load(); if(typeof PL_load === 'function') PL_load(); }
+    document.getElementById('page-venda-analise').style.display = target === 'venda-analise' ? 'block' : 'none';
+    if(target === 'venda-analise' && typeof VQ_load === 'function') VQ_load();
     document.getElementById('page-usuarios-admin').style.display = target === 'usuarios-admin' ? 'block' : 'none';
     if(target === 'usuarios-admin' && typeof ADM_load === 'function') ADM_load();
     if(target === 'lancamento' && typeof LANC_populateDropdowns === 'function'){
@@ -32015,6 +32096,193 @@ async function PG_exportar(chave){
   doc.save(nome + '-' + data + (PG_turno() === 'PLANTAO' ? '-plantao' : '') + '.pdf');
 }
 </script>
+
+<script>
+/* ============================================================
+   VENDA × PRODUÇÃO — cobertura, produção contra venda e previsão (venda diária do CIGAM)
+   ============================================================ */
+const VQ = { ok:false, vendas:[], estoque:[], estData:null, prod:[], cat:{}, charts:{} };
+const VQ_nc = c => String(c == null ? '' : c).trim().replace(/^0+(?=\d)/, '');
+const VQ_esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const VQ_n = (v, d) => (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d });
+const VQ_iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+async function VQ_all(mk){
+  let from = 0, out = [];
+  while(true){
+    const { data, error } = await mk().range(from, from + 999);
+    if(error) throw error;
+    out = out.concat(data || []);
+    if(!data || data.length < 1000) break;
+    from += 1000;
+  }
+  return out;
+}
+async function VQ_load(force){
+  if(VQ.ok && !force){ VQ_render(); return; }
+  const info = document.getElementById('vqInfo'); info.textContent = 'Carregando dados…';
+  try{
+    const cli = getSupabaseClient();
+    const ini = new Date(); ini.setDate(ini.getDate() - 70);
+    const ini2 = VQ_iso(ini);
+    VQ.vendas = await VQ_all(() => cli.from('vendas_diarias').select('data,unidade,codigo_material,descricao,qtde_vendida,valor_nota').gte('data', ini2).order('data'));
+    const ult = await cli.from('estoque_historico').select('data').order('data', { ascending: false }).limit(1);
+    VQ.estData = ult.data && ult.data[0] ? ult.data[0].data : null;
+    VQ.estoque = VQ.estData ? await VQ_all(() => cli.from('estoque_historico').select('tipo,codigo,descricao,familia,estoque,reserva,saldo,un').eq('data', VQ.estData).order('codigo')) : [];
+    VQ.prod = await VQ_all(() => cli.from('producao_diaria').select('data,setor,produto,codigo_produto,producao_real,unidade').gte('data', ini2).order('data'));
+    const cat = await VQ_all(() => cli.from('produtos_producao').select('codigo,descricao,setor').order('codigo'));
+    VQ.cat = {}; cat.forEach(c => { VQ.cat[VQ_nc(c.codigo)] = c; });
+    const setores = [...new Set(cat.map(c => c.setor).filter(Boolean))].sort();
+    const sel = document.getElementById('vqSetor'), atual = sel.value;
+    sel.innerHTML = '<option value="">Todos</option>' + setores.map(s => '<option>' + VQ_esc(s) + '</option>').join('');
+    sel.value = atual;
+    const dia = document.getElementById('vqDiaAlvo');
+    if(!dia.value){ const d = new Date(); d.setDate(d.getDate() + 1); if(d.getDay() === 0) d.setDate(d.getDate() + 1); dia.value = VQ_iso(d); }
+    VQ.ok = true;
+    VQ_render();
+  }catch(e){ info.textContent = 'Erro ao carregar: ' + (e.message || e); }
+}
+// vendas da janela (últimos N dias de venda registrados) e dias de venda
+function VQ_janela(){
+  const un = document.getElementById('vqUn').value, n = Number(document.getElementById('vqJan').value);
+  const lin = VQ.vendas.filter(v => !un || v.unidade === un);
+  const dias = [...new Set(lin.map(v => v.data))].sort();
+  const ult = dias.length ? dias[dias.length - 1] : null;
+  let corte = null;
+  if(ult){ const d = new Date(ult + 'T12:00:00'); d.setDate(d.getDate() - (n - 1)); corte = VQ_iso(d); }
+  const jan = lin.filter(v => v.data >= corte);
+  const diasJan = [...new Set(jan.map(v => v.data))];
+  return { lin, jan, diasJan, nDias: diasJan.length, ult, corte };
+}
+function VQ_vendaPorCod(jan){
+  const m = {};
+  jan.forEach(v => { const c = VQ_nc(v.codigo_material); const o = m[c] = m[c] || { q:0, v:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; o.v += Number(v.valor_nota) || 0; });
+  return m;
+}
+function VQ_setorDe(cod){ const c = VQ.cat[VQ_nc(cod)]; return c && c.setor ? c.setor : '—'; }
+function VQ_passa(cod, desc){
+  const st = document.getElementById('vqSetor').value, b = document.getElementById('vqBusca').value.trim().toLowerCase();
+  if(st && VQ_setorDe(cod) !== st) return false;
+  if(b && !(String(cod).toLowerCase().includes(b) || String(desc || '').toLowerCase().includes(b))) return false;
+  return true;
+}
+function VQ_kpis(id, itens){ document.getElementById(id).innerHTML = itens.map(k => '<div class="kpi-card' + (k[2] ? ' ' + k[2] : '') + '"><div class="label">' + k[0] + '</div><div class="value">' + k[1] + '</div></div>').join(''); }
+function VQ_chart(id, cfg){
+  if(VQ.charts[id]) VQ.charts[id].destroy();
+  cfg.options = Object.assign({ responsive:true, maintainAspectRatio:false }, cfg.options || {});
+  cfg.options.plugins = Object.assign({ datalabels:{ display:false } }, cfg.options.plugins || {});
+  VQ.charts[id] = new Chart(document.getElementById(id), cfg);
+}
+function VQ_render(){
+  if(!VQ.ok) return;
+  const J = VQ_janela();
+  document.getElementById('vqInfo').innerHTML = J.ult
+    ? 'Venda: <b>' + J.nDias + ' dia(s)</b> com registro na janela (' + J.corte.split('-').reverse().join('/') + ' a ' + J.ult.split('-').reverse().join('/') + '). Estoque de <b>' + (VQ.estData ? VQ.estData.split('-').reverse().join('/') : '—') + '</b>. Domingos e dias sem carga não entram na média.'
+    : 'Sem venda diária registrada.';
+  const ab = document.querySelector('.vq-tab.active').dataset.vq;
+  document.getElementById('vqCob').style.display = ab === 'cob' ? 'block' : 'none';
+  document.getElementById('vqPv').style.display = ab === 'pv' ? 'block' : 'none';
+  document.getElementById('vqPrev').style.display = ab === 'prev' ? 'block' : 'none';
+  if(ab === 'cob') VQ_cobertura(J); else if(ab === 'pv') VQ_pv(J); else VQ_previsao(J);
+}
+/* 1. Cobertura de estoque */
+function VQ_cobertura(J){
+  const vm = VQ_vendaPorCod(J.jan), nd = Math.max(1, J.nDias), stF = document.getElementById('vqCobSt').value;
+  const linhas = [];
+  VQ.estoque.forEach(e => {
+    const c = VQ_nc(e.codigo); if(!VQ_passa(c, e.descricao)) return;
+    const saldo = e.saldo != null ? Number(e.saldo) : (Number(e.estoque) || 0) - (Number(e.reserva) || 0);
+    const med = vm[c] ? vm[c].q / nd : 0;
+    const cob = med > 0 ? saldo / med : null;
+    let st = 'OK';
+    if(med <= 0) { if(saldo <= 0) return; st = 'Parado'; }
+    else if(cob < 2) st = 'Crítico'; else if(cob < 5) st = 'Atenção';
+    linhas.push({ c, desc:e.descricao, setor:VQ_setorDe(c), tipo:e.tipo, un:e.un, saldo, med, cob, st });
+  });
+  const cnt = s => linhas.filter(l => l.st === s).length;
+  VQ_kpis('vqCobK', [['Críticos (< 2 dias)', cnt('Crítico'), 'warn'], ['Atenção (2 a 5 dias)', cnt('Atenção')], ['OK (≥ 5 dias)', cnt('OK')], ['Parados (estoque, sem venda)', cnt('Parado')]]);
+  const ord = { 'Crítico':0, 'Atenção':1, 'OK':2, 'Parado':3 };
+  const tab = linhas.filter(l => !stF || l.st === stF).sort((a, b) => ord[a.st] - ord[b.st] || (a.cob == null ? 1e9 : a.cob) - (b.cob == null ? 1e9 : b.cob));
+  const pill = { 'Crítico':'c', 'Atenção':'a', 'OK':'o', 'Parado':'p' };
+  document.getElementById('vqCobT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Saldo</th><th>Venda/dia</th><th>Cobertura (dias)</th><th>Status</th></tr></thead><tbody>' +
+    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + VQ_n(l.med) + '</td><td><b>' + (l.cob == null ? '–' : VQ_n(l.cob)) + '</b></td><td><span class="vq-pill ' + pill[l.st] + '">' + l.st + '</span></td></tr>').join('') + '</tbody>';
+  const top = linhas.filter(l => l.cob != null).sort((a, b) => a.cob - b.cob).slice(0, 15);
+  VQ_chart('vqCobChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 34)), datasets:[{ label:'Dias de estoque', data:top.map(l => Math.max(0, Number(l.cob.toFixed(1)))), backgroundColor:top.map(l => l.cob < 2 ? '#A10101' : l.cob < 5 ? '#F2B705' : '#2e7d4f') }] },
+    options:{ indexAxis:'y', plugins:{ legend:{ display:false } }, scales:{ x:{ title:{ display:true, text:'dias de estoque' } }, y:{ ticks:{ font:{ size:10 } } } } } });
+}
+/* 2. Produção × Venda */
+function VQ_fator(r, desc){
+  const u = String(r.unidade || '').toLowerCase();
+  if(u === 'unidade' || u === 'unid' || u === 'un' || u === 'kg') return 1;
+  if(u === 'caixas' || u === 'caixa' || u === 'cx'){
+    const m = String(desc || r.produto || '').match(/C\/\s*(\d+(?:,\d+)?)\s*(KG|UN|UNID|UM|PCTS?)?/i);
+    if(m){ const n = parseFloat(m[1].replace(',', '.')); if(n > 0) return n; }
+  }
+  return null;
+}
+function VQ_pv(J){
+  const vm = VQ_vendaPorCod(J.jan), n = Number(document.getElementById('vqJan').value);
+  const d0 = J.ult ? new Date(J.ult + 'T12:00:00') : new Date(); d0.setDate(d0.getDate() - (n - 1));
+  const corte = VQ_iso(d0), prodJ = VQ.prod.filter(p => p.data >= corte && p.codigo_produto);
+  const m = {};
+  prodJ.forEach(p => {
+    const c = VQ_nc(p.codigo_produto), real = parseFloat(String(p.producao_real == null ? '' : p.producao_real).replace(',', '.'));
+    if(isNaN(real)) return;
+    const o = m[c] = m[c] || { c, desc:(vm[c] && vm[c].desc) || p.produto, prod:0, sem:0 };
+    const f = VQ_fator(p, vm[c] && vm[c].desc);
+    if(f == null) o.sem += 1; else o.prod += real * f;
+  });
+  const linhas = Object.values(m).filter(o => VQ_passa(o.c, o.desc)).map(o => {
+    const v = vm[o.c] ? vm[o.c].q : 0;
+    return Object.assign(o, { setor:VQ_setorDe(o.c), venda:v, saldo:o.prod - v, razao: v > 0 ? o.prod / v * 100 : null });
+  });
+  const comp = linhas.filter(l => l.prod > 0);
+  const tp = comp.reduce((a, l) => a + l.prod, 0), tv = comp.reduce((a, l) => a + l.venda, 0);
+  VQ_kpis('vqPvK', [['Produtos com produção na janela', linhas.length], ['Comparáveis (unidade converte)', comp.length], ['Produzido ÷ vendido (comparáveis)', tv > 0 ? VQ_n(tp / tv * 100, 0) + '%' : '–'], ['Sem conversão (massa/carrinho/bloco)', linhas.filter(l => l.sem > 0 && l.prod === 0).length, 'warn']]);
+  const ord = linhas.slice().sort((a, b) => b.venda - a.venda);
+  document.getElementById('vqPvT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Produzido</th><th>Vendido</th><th>Produzido − vendido</th><th>Produzido ÷ vendido</th></tr></thead><tbody>' +
+    ord.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + (l.prod > 0 ? VQ_n(l.prod, 0) : '<span title="unidade sem conversão">n/c</span>') + '</td><td>' + VQ_n(l.venda, 0) + '</td><td>' + (l.prod > 0 ? VQ_n(l.saldo, 0) : '–') + '</td><td><b>' + (l.prod > 0 && l.razao != null ? VQ_n(l.razao, 0) + '%' : '–') + '</b></td></tr>').join('') + '</tbody>';
+  const top = ord.filter(l => l.prod > 0).slice(0, 12);
+  VQ_chart('vqPvChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Produzido', data:top.map(l => Math.round(l.prod)), backgroundColor:'#A10101' }, { label:'Vendido', data:top.map(l => Math.round(l.venda)), backgroundColor:'#F2B705' }] },
+    options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
+}
+/* 3. Previsão de demanda */
+function VQ_previsao(J){
+  const alvo = document.getElementById('vqDiaAlvo').value, modo = document.getElementById('vqPrevFiltro').value;
+  if(!alvo){ document.getElementById('vqPrevT').innerHTML = ''; return; }
+  const dow = new Date(alvo + 'T12:00:00').getDay(), nomes = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  // total por dia e por produto, dentro das últimas 8 semanas
+  const lim = new Date(); lim.setDate(lim.getDate() - 56); const li = VQ_iso(lim);
+  const un = document.getElementById('vqUn').value;
+  const lin = VQ.vendas.filter(v => v.data >= li && (!un || v.unidade === un));
+  const dias = [...new Set(lin.map(v => v.data))].sort();
+  const mesmoDow = dias.filter(d => new Date(d + 'T12:00:00').getDay() === dow);
+  const usaDow = mesmoDow.length >= 2, base = usaDow ? mesmoDow : dias;
+  const porC = {}; lin.forEach(v => { if(base.indexOf(v.data) < 0) return; const c = VQ_nc(v.codigo_material); const o = porC[c] = porC[c] || { q:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; });
+  document.getElementById('vqPrevNota').textContent = 'base: ' + (usaDow ? 'média das ' + nomes[dow] + 's (' + mesmoDow.length + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
+  const estMap = {}; VQ.estoque.forEach(e => { estMap[VQ_nc(e.codigo)] = e; });
+  const linhas = [];
+  Object.keys(porC).forEach(c => {
+    const e = estMap[c], prev = porC[c].q / Math.max(1, base.length), desc = (e && e.descricao) || porC[c].desc;
+    if(!VQ_passa(c, desc)) return;
+    const saldo = e ? (e.saldo != null ? Number(e.saldo) : (Number(e.estoque) || 0) - (Number(e.reserva) || 0)) : null;
+    const falta = saldo == null ? null : Math.max(0, prev - saldo);
+    linhas.push({ c, desc, setor:VQ_setorDe(c), un:e ? e.un : '', prev, saldo, falta });
+  });
+  const comFalta = linhas.filter(l => l.falta > 0);
+  VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
+  const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
+  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista</th><th>Saldo em estoque</th><th>Sugestão de produção</th></tr></thead><tbody>' +
+    tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0)) + '</b></td></tr>').join('') + '</tbody>';
+  const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
+  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Sugestão de produção', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
+    options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
+}
+document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
+['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
+document.getElementById('vqBusca').addEventListener('input', VQ_render);
+document.getElementById('vqAtualizar').addEventListener('click', () => VQ_load(true));
+</script>
+
 
 </body>
 </html>
