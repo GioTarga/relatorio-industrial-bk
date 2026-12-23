@@ -5074,6 +5074,19 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <button class="pg-btn" onclick="PG_exportar('qc')">Química e Cozinha</button>
       <button class="pg-btn" onclick="PG_exportar('resumo')">Resumo da OP</button>
       <button class="pg-btn" onclick="PG_prioAbrir()">Prioridades da Embalagem</button>
+      <button class="pg-btn" onclick="PG_reembAbrir()">Reembalar (Ordem de Serviço)</button>
+    </div>
+    <div class="pg-prio no-print" id="pgReemb">
+      <div class="pg-prio-h">Ordem de Serviço · Reembalar <span id="pgReembInfo"></span></div>
+      <p class="pg-hint">Retirar da câmara um produto e reembalar em outro (Fábrica → Loja ou Loja → Fábrica). Informe o que sai, a quantidade, o que será transformado e a quantidade resultante. Vale para a data da produção escolhida acima.</p>
+      <div id="pgReembTabela"></div>
+      <div class="pg-prio-add">
+        <button class="pg-btn" onclick="PG_reembAddLinha()">+ Nova linha</button>
+        <span class="pg-sp"></span>
+        <button class="pg-btn good" onclick="PG_reembSalvar()">Salvar</button>
+        <button class="pg-btn primary" onclick="PG_exportar('reemb')">Gerar PDF</button>
+        <button class="pg-btn" onclick="PG_reembFechar()">Fechar</button>
+      </div>
     </div>
     <div class="pg-prio no-print" id="pgPrio">
       <div class="pg-prio-h">Prioridades da Embalagem <span id="pgPrioInfo"></span></div>
@@ -29904,6 +29917,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
 #pcpProgView .pg-prio-add input{flex:1;min-width:260px;max-width:480px;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;background:var(--paper);color:var(--ink)}
 #pcpProgView .pg-saldo{font-weight:800;color:var(--red);white-space:nowrap}
 #pcpProgView .pg-hint{font-size:11px;color:var(--ink-soft);margin:0 0 12px}
+#pcpProgView #pgReembTabela{padding:8px 14px;overflow-x:auto}
+#pcpProgView #pgReembTabela table{width:100%;border-collapse:collapse;font-size:12px}
+#pcpProgView #pgReembTabela th{background:var(--cream);color:var(--red-dark);font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;padding:6px;border:1px solid var(--line);text-align:center}
+#pcpProgView #pgReembTabela td{padding:4px;border:1px solid var(--line);vertical-align:top}
+#pcpProgView #pgReembTabela input,#pcpProgView #pgReembTabela select{width:100%;padding:5px 6px;border:1.5px solid var(--line);border-radius:6px;font-family:inherit;font-size:12px;background:var(--paper);box-sizing:border-box}
+#pcpProgView #pgReembTabela .pg-qun{display:flex;gap:4px}
+#pcpProgView #pgReembTabela .pg-qun input{width:64px}
+#pcpProgView #pgReembTabela .pg-qun select{width:62px}
+#pcpProgView #pgReembTabela small{display:block;color:var(--ink-soft);font-size:10.5px;margin-top:2px}
 </style>
 
 <script>
@@ -32055,6 +32077,117 @@ function PG_paginaPrioridades(doc, pag){
   return pag + 1;
 }
 
+
+/* ── REEMBALAR · Ordem de Serviço (tabela reembalagem_ordens) ─────────────── */
+let PG_reembLista = [], PG_reembData = '';
+const PG_REEMB_UN = ['KG','UN','PCT','CX','FD'];
+function PG_reembVazia(){ return { sentido:'FAB_LOJA', cod_saida:'', produto_saida:'', qtd_saida:'', un_saida:'', cod_entrada:'', produto_entrada:'', qtd_entrada:'', un_entrada:'', observacao:'' }; }
+async function PG_reembCarregar(data){
+  const { data: rows, error } = await getSupabaseClient().from('reembalagem_ordens').select('*').eq('data', data).order('ordem').order('id');
+  if(error) throw error;
+  return (rows || []).map(r => Object.assign(PG_reembVazia(), r, { qtd_saida: r.qtd_saida == null ? '' : r.qtd_saida, qtd_entrada: r.qtd_entrada == null ? '' : r.qtd_entrada }));
+}
+async function PG_reembAbrir(){
+  const data = document.getElementById('pgData').value;
+  try{ PG_reembLista = await PG_reembCarregar(data); PG_reembData = data; }
+  catch(e){ alert('Erro ao carregar as ordens de reembalagem: ' + (e.message || e)); return; }
+  if(!PG_reembLista.length) PG_reembLista.push(PG_reembVazia());
+  document.getElementById('pgReemb').classList.add('open');
+  PG_reembRender();
+  document.getElementById('pgReemb').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function PG_reembFechar(){ document.getElementById('pgReemb').classList.remove('open'); }
+function PG_reembAddLinha(){ PG_reembLista.push(PG_reembVazia()); PG_reembRender(); }
+function PG_reembRemover(i){ PG_reembLista.splice(i, 1); if(!PG_reembLista.length) PG_reembLista.push(PG_reembVazia()); PG_reembRender(); }
+function PG_reembSet(i, campo, v){ PG_reembLista[i][campo] = v; }
+function PG_reembSentido(i, v){ PG_reembLista[i].sentido = v; PG_reembRender(); }
+function PG_reembProd(i, lado, texto){
+  const r = PG_reembLista[i], t = String(texto || '').trim();
+  const k = lado === 'saida' ? 'saida' : 'entrada';
+  if(!t){ r['cod_' + k] = ''; r['produto_' + k] = ''; PG_reembRender(); return; }
+  const alvo = PG_semAcento(t).toLowerCase();
+  const hit = PG_catalog.find(p => PG_semAcento(p.descricao).toLowerCase() === alvo) || PG_catalog.find(p => normCod(String(p.codigo)) === normCod(t));
+  if(!hit){ alert('Produto não encontrado no catálogo. Escolha um item da lista de sugestões.'); r['produto_' + k] = ''; r['cod_' + k] = ''; PG_reembRender(); return; }
+  r['cod_' + k] = hit.codigo; r['produto_' + k] = hit.descricao;
+  const e = PG_estoque[normCod(String(hit.codigo).trim())];
+  const tipo = (k === 'saida') === (r.sentido === 'FAB_LOJA') ? 'FABRICA' : 'LOJA';   // saída de Fábrica→Loja é da Fábrica; entrada de Fábrica→Loja é da Loja
+  const un = e && e[tipo] ? e[tipo].un : (e ? (Object.values(e)[0] || {}).un : '');
+  if(!r['un_' + k]) r['un_' + k] = String(un || '').toUpperCase();
+  PG_reembRender();
+}
+function PG_reembEstTxt(r, k){
+  const cod = r['cod_' + k]; if(!cod) return '';
+  const e = PG_estoque[normCod(String(cod).trim())]; if(!e) return 'sem posição de estoque';
+  const tipo = (k === 'saida') === (r.sentido === 'FAB_LOJA') ? 'FABRICA' : 'LOJA';
+  const x = e[tipo]; if(!x) return '';
+  return (tipo === 'FABRICA' ? 'Fábrica' : 'Loja') + ': estoque ' + PG_fmt(x.estoque) + ' ' + String(x.un || '').toLowerCase() + (x.saldo != null ? ' · saldo ' + PG_fmt(x.saldo) : '');
+}
+function PG_reembRender(){
+  document.getElementById('pgReembInfo').textContent = PG_reembLista.length + ' linha(s) · ' + (PG_reembData ? PG_dataBR(PG_reembData) : '');
+  const selUn = (v, i, c) => '<select onchange="PG_reembSet(' + i + ',\'' + c + '\',this.value)"><option value=""></option>' + PG_REEMB_UN.map(u => '<option' + (u === v ? ' selected' : '') + '>' + u + '</option>').join('') + '</select>';
+  const linhas = PG_reembLista.map((r, i) => '<tr>' +
+    '<td style="width:34px;text-align:center"><b>' + (i + 1) + '</b></td>' +
+    '<td style="width:130px"><select onchange="PG_reembSentido(' + i + ',this.value)"><option value="FAB_LOJA"' + (r.sentido === 'FAB_LOJA' ? ' selected' : '') + '>Fábrica → Loja</option><option value="LOJA_FAB"' + (r.sentido === 'LOJA_FAB' ? ' selected' : '') + '>Loja → Fábrica</option></select></td>' +
+    '<td><input list="pgDatalist" value="' + PG_esc(r.produto_saida) + '" placeholder="Produto a retirar da câmara" onchange="PG_reembProd(' + i + ',\'saida\',this.value)"><small>' + PG_esc(PG_reembEstTxt(r, 'saida')) + '</small></td>' +
+    '<td style="width:150px"><div class="pg-qun"><input type="number" step="any" min="0" value="' + PG_esc(r.qtd_saida) + '" onchange="PG_reembSet(' + i + ',\'qtd_saida\',this.value)">' + selUn(r.un_saida, i, 'un_saida') + '</div></td>' +
+    '<td><input list="pgDatalist" value="' + PG_esc(r.produto_entrada) + '" placeholder="Produto resultante" onchange="PG_reembProd(' + i + ',\'entrada\',this.value)"><small>' + PG_esc(PG_reembEstTxt(r, 'entrada')) + '</small></td>' +
+    '<td style="width:150px"><div class="pg-qun"><input type="number" step="any" min="0" value="' + PG_esc(r.qtd_entrada) + '" onchange="PG_reembSet(' + i + ',\'qtd_entrada\',this.value)">' + selUn(r.un_entrada, i, 'un_entrada') + '</div></td>' +
+    '<td style="width:170px"><input value="' + PG_esc(r.observacao) + '" placeholder="Obs." onchange="PG_reembSet(' + i + ',\'observacao\',this.value)"></td>' +
+    '<td style="width:30px"><button class="pg-x" title="Remover" onclick="PG_reembRemover(' + i + ')">✕</button></td></tr>').join('');
+  document.getElementById('pgReembTabela').innerHTML = '<table><thead><tr><th>Nº</th><th>Sentido</th><th>Retirar da câmara</th><th>Qtd a retirar</th><th>Transformar em</th><th>Qtd resultante</th><th>Observação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table>';
+}
+function PG_reembLinhasValidas(){ return PG_reembLista.filter(r => r.produto_saida || r.produto_entrada); }
+async function PG_reembSalvar(){
+  const data = document.getElementById('pgData').value;
+  const rows = PG_reembLinhasValidas();
+  const inc = rows.findIndex(r => !r.produto_saida || !r.produto_entrada || !(Number(r.qtd_saida) > 0) || !(Number(r.qtd_entrada) > 0));
+  if(inc >= 0){ alert('Linha ' + (PG_reembLista.indexOf(rows[inc]) + 1) + ' incompleta: informe produto e quantidade de saída e de entrada.'); return; }
+  try{
+    const cli = getSupabaseClient();
+    const d = await cli.from('reembalagem_ordens').delete().eq('data', data);
+    if(d.error) throw d.error;
+    if(rows.length){
+      const ins = await cli.from('reembalagem_ordens').insert(rows.map((r, i) => ({
+        data, ordem: i + 1, sentido: r.sentido, cod_saida: String(r.cod_saida || ''), produto_saida: r.produto_saida, qtd_saida: Number(r.qtd_saida), un_saida: r.un_saida || null,
+        cod_entrada: String(r.cod_entrada || ''), produto_entrada: r.produto_entrada, qtd_entrada: Number(r.qtd_entrada), un_entrada: r.un_entrada || null, observacao: r.observacao || null })));
+      if(ins.error) throw ins.error;
+    }
+    PG_reembData = data;
+    PG_reembLista = await PG_reembCarregar(data); if(!PG_reembLista.length) PG_reembLista.push(PG_reembVazia());
+    PG_reembRender();
+    PG_status('Ordens de reembalagem salvas (' + rows.length + ')', 'ok');
+  }catch(e){ alert('Erro ao salvar: ' + (e.message || e)); }
+}
+async function PG_reembParaPdf(data){
+  if(PG_reembData === data && document.getElementById('pgReemb').classList.contains('open')) return PG_reembLinhasValidas();
+  try{ return await PG_reembCarregar(data); }catch(e){ return []; }
+}
+function PG_paginaReembalar(doc, pag, rows, data){
+  const W = PG_novaPagina(doc, 'l', 'BREAD KING  ·  ORDEM DE SERVIÇO - REEMBALAR', 'Data: ' + PG_dataBR(data));
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
+  doc.text('1. REEMBALAR - RETIRAR DA CÂMARA E TRANSFORMAR', 12, 31);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  doc.text('Retirar o produto da câmara na quantidade indicada e reembalar no produto de destino. Conferir a quantidade resultante e preencher a caneta.', 12, 36.5);
+  const nome = { FAB_LOJA: 'FÁBRICA p/ LOJA', LOJA_FAB: 'LOJA p/ FÁBRICA' };
+  const q = (v, u) => PG_fmt(Number(v)) + (u ? ' ' + String(u).toLowerCase() : '');
+  const body = rows.map((r, i) => [String(i + 1), nome[r.sentido] || '', (r.cod_saida ? r.cod_saida + ' · ' : '') + r.produto_saida, q(r.qtd_saida, r.un_saida),
+    (r.cod_entrada ? r.cod_entrada + ' · ' : '') + r.produto_entrada + (r.observacao ? '\nObs.: ' + r.observacao : ''), q(r.qtd_entrada, r.un_entrada), '', '', '']);
+  const min = 10;
+  for(let i = body.length; i < min; i++) body.push([String(i + 1), '', '', '', '', '', '', '', '']);
+  doc.autoTable(PG_estiloTabela({
+    startY: 40, margin: { left: 12, right: 12 },
+    head: [['Nº','Sentido','RETIRAR DA CÂMARA (produto)','Qtd a retirar','TRANSFORMAR EM (produto)','Qtd resultante','Qtd realizada','Responsável','Hora']],
+    body, bodyStyles: { minCellHeight: 12 },
+    columnStyles: { 0:{cellWidth:9,halign:'center',fontStyle:'bold'}, 1:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:7}, 2:{cellWidth:'auto',fontStyle:'bold'}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',textColor:PG_VERMELHO}, 4:{cellWidth:'auto',fontStyle:'bold'}, 5:{cellWidth:24,halign:'center',fontStyle:'bold',textColor:PG_VERMELHO}, 6:{cellWidth:22}, 7:{cellWidth:28}, 8:{cellWidth:16} }
+  }));
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
+  const H = doc.internal.pageSize.getHeight();
+  doc.text('Quantidades na unidade do CIGAM. Entregar esta folha ao PCP ao final do trabalho.', 12, H - 8);
+  doc.text('Responsável (assinatura): ______________________________', W - 12, H - 8, { align: 'right' });
+  doc.setTextColor(...PG_TEXTO);
+  return pag + 1;
+}
+
 const PG_VERSOES = {
   setores: { rotulo: 'Folhas dos setores', arq: 'folhas-setores' },
   lav:     { rotulo: 'Lavação',             arq: 'lavacao' },
@@ -32063,7 +32196,8 @@ const PG_VERSOES = {
   qc:      { rotulo: 'Química e Cozinha',   arq: 'quimica-cozinha' },
   resumo:  { rotulo: 'Resumo da OP',        arq: 'resumo-op' },
   verso:   { rotulo: 'Verso - Paradas',     arq: 'verso-paradas' },
-  prio:    { rotulo: 'Prioridades da Embalagem', arq: 'prioridades-embalagem' }
+  prio:    { rotulo: 'Prioridades da Embalagem', arq: 'prioridades-embalagem' },
+  reemb:   { rotulo: 'Reembalar (OS)',      arq: 'reembalar' }
 };
 function PG_montar(doc, chave, pag){
   if(chave === 'lav') pag = PG_folhaLavacao(doc, pag);
@@ -32079,9 +32213,12 @@ function PG_montar(doc, chave, pag){
 // Ordem do PDF completo: setores (com Bate Pão logo após o Giro Dia), Embalagem, Química/Cozinha e Resumo
 async function PG_exportar(chave){
   if(!window.jspdf || !window.jspdf.jsPDF){ alert('Não foi possível carregar a biblioteca de PDF (sem conexão com a internet?). Tente novamente.'); return; }
-  if(PG_dirty && !confirm('Há alterações não salvas. Exportar mesmo assim com o que está na tela?')) return;
-  if(!PG_linhasValidas().length){ alert('Não há produtos programados nesta data.'); return; }
+  if(chave !== 'reemb' && PG_dirty && !confirm('Há alterações não salvas. Exportar mesmo assim com o que está na tela?')) return;
+  if(chave !== 'reemb' && !PG_linhasValidas().length){ alert('Não há produtos programados nesta data.'); return; }
   const data = document.getElementById('pgData').value;
+  let reembRows = [];
+  if(chave === 'reemb' || chave === 'tudo') reembRows = await PG_reembParaPdf(data);
+  if(chave === 'reemb' && !reembRows.length){ alert('Não há ordens de reembalagem nesta data. Preencha e salve a ordem antes de gerar o PDF.'); return; }
   if(chave === 'prio' && !PG_prioLista.length){ alert('A lista de prioridades está vazia.'); return; }
   await PG_carregarMat();
   PG_plRows = [];
@@ -32097,8 +32234,11 @@ async function PG_exportar(chave){
     PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); if(s === 'GIRO DIA') pag = PG_folhaSetorComVerso(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag); });
     pag = PG_folhaLavacao(doc, pag);
     pag = PG_paginaVerso(doc, pag);   // uma única folha de paradas/absenteísmo (imprimir quantas cópias precisar)
-    ['emb','qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
-  }else pag = PG_montar(doc, chave, pag);
+    pag = PG_montar(doc, 'emb', pag);
+    if(reembRows.length) pag = PG_paginaReembalar(doc, pag, reembRows, data);
+    ['qc','resumo'].forEach(k => { pag = PG_montar(doc, k, pag); });
+  }else if(chave === 'reemb') pag = PG_paginaReembalar(doc, pag, reembRows, data);
+  else pag = PG_montar(doc, chave, pag);
   doc.deletePage(1);
   const nome = chave === 'tudo' ? 'programacao-producao' : PG_VERSOES[chave].arq;
   doc.save(nome + '-' + data + (PG_turno() === 'PLANTAO' ? '-plantao' : '') + '.pdf');
