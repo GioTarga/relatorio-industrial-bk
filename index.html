@@ -30829,6 +30829,7 @@ function PG_maqInfoHtml(r){
 // Giro Dia: pães redondos (bilha, hambúrguer, sonho, superfofo) rodam na Sotorriva; pão de queijo e chipa na GA Pão de Queijo; o resto na GA.
 // Cada troca de máquina entre itens consecutivos da lista soma PG_SETUP_H de setup (o primeiro item não leva setup).
 const PG_SETUP_H = 0.5;
+const PG_INICIO_TURNO = 7.5;   // 07:30: início de todos os setores, base do horário previsto de término no Resumo
 function PG_maqGiro(r){
   const n = histNorm(r.produto);
   if(/bilha|cervejinha|hamburguer|sonho|superfofo/.test(n)) return 'Sotorriva';
@@ -31890,26 +31891,32 @@ function PG_paginaResumo(doc, pag){
   const body = [];
   PG_SETORES.forEach(s => {
     const l = PG_porSetor(s); if(!l.length) return;
-    // Tempo estimado de produção (ritmo médio dos últimos 90 dias): só no Giro Dia por enquanto; cada troca de máquina soma o setup
+    // Tempo estimado (ritmo médio dos últimos 90 dias) e horário previsto de término de cada item, partindo de PG_INICIO_TURNO.
+    // Giro Dia: lista sequencial, cada troca de máquina soma o setup. Demais setores: cada máquina corre em paralelo, em sequência dentro dela; sem máquina = sequência do setor.
     const giro = s === 'GIRO DIA';
-    let totH = 0, setups = 0, ant = null;
-    const tempos = l.map(r => {
-      if(!giro) return '';
+    const ini0 = PG_INICIO_TURNO;
+    let totH = 0, setups = 0, ant = null, fimSetor = 0;
+    const acum = {};   // horas acumuladas por trilha (máquina)
+    const tempos = [], fins = [];
+    l.forEach(r => {
       const t = PG_tempoH(r);
-      if(!(Number(r.quantidade) > 0)) return '-';
-      const mq = PG_maqGiro(r); if(ant && ant !== mq) setups++; ant = mq;
-      if(t && t.h) totH += t.h;
-      return t && t.h ? PG_hhmm(t.h) + ' h' : 's/ histórico';
+      if(!(Number(r.quantidade) > 0)){ tempos.push('-'); fins.push('-'); return; }
+      let trilha = giro ? 'G' : (r.maquina ? PG_maqKey(r.maquina) : 'S');
+      if(giro){ const mq = PG_maqGiro(r); if(ant && ant !== mq){ setups++; acum[trilha] = (acum[trilha] || 0) + PG_SETUP_H; } ant = mq; }
+      if(t && t.h){
+        totH += t.h; acum[trilha] = (acum[trilha] || 0) + t.h; fimSetor = Math.max(fimSetor, acum[trilha]);
+        tempos.push(PG_hhmm(t.h) + ' h'); fins.push(PG_hhmm(ini0 + acum[trilha]));
+      }else{ tempos.push('s/ histórico'); fins.push('s/ histórico'); }
     });
     const semH = tempos.filter(x => x === 's/ histórico').length;
-    const tot = giro ? totH + setups * PG_SETUP_H : 0;
-    body.push([{ content: s + (giro && totH > 0 ? '   ·   tempo estimado total ' + PG_hhmm(tot) + ' h' + (setups ? ' (inclui ' + setups * 30 + ' min de setup)' : '') + (semH ? ' · ' + semH + ' sem histórico, não somado' : '') : ''), colSpan: 4, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.4, cellPadding: 1 } }]);
-    l.forEach((r, i) => body.push([r.produto, PG_qtdTxt(r), tempos[i], [r.maquina, r.observacao ? 'OBS: ' + r.observacao : '', r.destino, PG_lojaTxt(r)].filter(Boolean).join(' · ') || '-']));
+    const tot = giro ? totH + setups * PG_SETUP_H : totH;
+    body.push([{ content: s + (totH > 0 ? '   ·   ' + (giro ? 'tempo estimado total ' + PG_hhmm(tot) + ' h' + (setups ? ' (inclui ' + setups * 30 + ' min de setup)' : '') : 'tempo estimado total ' + PG_hhmm(tot) + ' h') + '   ·   término previsto do setor ' + PG_hhmm(ini0 + fimSetor) + (semH ? ' · ' + semH + ' sem histórico, não somado' : '') : ''), colSpan: 5, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.4, cellPadding: 1 } }]);
+    l.forEach((r, i) => body.push([r.produto, PG_qtdTxt(r), tempos[i], { content: fins[i], styles: { fontStyle: 'bold', halign: 'center' } }, [r.maquina, r.observacao ? 'OBS: ' + r.observacao : '', r.destino, PG_lojaTxt(r)].filter(Boolean).join(' · ') || '-']));
   });
   const disp = 297 - (y + 3) - 18; const cell = Math.max(3.4, Math.min(6.2, disp / (body.length + 2)));
   const fs = cell < 4.4 ? 5.6 : (cell < 5 ? 6.2 : 7);
-  doc.autoTable(PG_estiloTabela({ startY: y + 2, margin: { left: 12, right: 12, bottom: 10 }, head: [['Produto','Planejado','Tempo est.','Máquina / destino']], body,
-    columnStyles: { 0:{cellWidth:84,fontStyle:'bold'}, 1:{cellWidth:22}, 2:{cellWidth:20}, 3:{cellWidth:'auto'} },
+  doc.autoTable(PG_estiloTabela({ startY: y + 2, margin: { left: 12, right: 12, bottom: 10 }, head: [['Produto','Planejado','Tempo est.','Término prev.','Máquina / destino']], body,
+    columnStyles: { 0:{cellWidth:70,fontStyle:'bold'}, 1:{cellWidth:20}, 2:{cellWidth:19}, 3:{cellWidth:19}, 4:{cellWidth:'auto'} },
     headStyles: { fillColor: PG_CINZA, textColor: PG_VERMELHO, fontStyle: 'bold', halign: 'left' },
     styles: { font:'helvetica', fontSize: fs, textColor: PG_TEXTO, lineColor: PG_LINHA, lineWidth: 0.2, cellPadding: { top: Math.max(0.4, (cell - fs * 0.42) / 2), bottom: Math.max(0.4, (cell - fs * 0.42) / 2), left: 1.4, right: 1.4 }, valign: 'middle' } }));
   return pag + 1;
