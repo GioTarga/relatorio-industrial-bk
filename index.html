@@ -5078,7 +5078,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
     </div>
     <div class="pg-prio no-print" id="pgReemb">
       <div class="pg-prio-h">Ordem de Serviço · Reembalar <span id="pgReembInfo"></span></div>
-      <p class="pg-hint">Retirar da câmara um produto e reembalar em outro (Fábrica → Loja ou Loja → Fábrica). Informe o que sai, a quantidade, o que será transformado e a quantidade resultante. Vale para a data da produção escolhida acima.</p>
+      <p class="pg-hint">Retirar da câmara um produto e reembalar em outro (Fábrica → Loja ou Loja → Fábrica). Informe o que sai, a quantidade, o que será transformado e o produto que será transformado. Vale para a data da produção escolhida acima.</p>
       <div id="pgReembTabela"></div>
       <div class="pg-prio-add">
         <button class="pg-btn" onclick="PG_reembAddLinha()">+ Nova linha</button>
@@ -32131,17 +32131,16 @@ function PG_reembRender(){
     '<td><input list="pgDatalist" value="' + PG_esc(r.produto_saida) + '" placeholder="Produto a retirar da câmara" onchange="PG_reembProd(' + i + ',\'saida\',this.value)"><small>' + PG_esc(PG_reembEstTxt(r, 'saida')) + '</small></td>' +
     '<td style="width:150px"><div class="pg-qun"><input type="number" step="any" min="0" value="' + PG_esc(r.qtd_saida) + '" onchange="PG_reembSet(' + i + ',\'qtd_saida\',this.value)">' + selUn(r.un_saida, i, 'un_saida') + '</div></td>' +
     '<td><input list="pgDatalist" value="' + PG_esc(r.produto_entrada) + '" placeholder="Produto resultante" onchange="PG_reembProd(' + i + ',\'entrada\',this.value)"><small>' + PG_esc(PG_reembEstTxt(r, 'entrada')) + '</small></td>' +
-    '<td style="width:150px"><div class="pg-qun"><input type="number" step="any" min="0" value="' + PG_esc(r.qtd_entrada) + '" onchange="PG_reembSet(' + i + ',\'qtd_entrada\',this.value)">' + selUn(r.un_entrada, i, 'un_entrada') + '</div></td>' +
     '<td style="width:170px"><input value="' + PG_esc(r.observacao) + '" placeholder="Obs." onchange="PG_reembSet(' + i + ',\'observacao\',this.value)"></td>' +
     '<td style="width:30px"><button class="pg-x" title="Remover" onclick="PG_reembRemover(' + i + ')">✕</button></td></tr>').join('');
-  document.getElementById('pgReembTabela').innerHTML = '<table><thead><tr><th>Nº</th><th>Sentido</th><th>Retirar da câmara</th><th>Qtd a retirar</th><th>Transformar em</th><th>Qtd resultante</th><th>Observação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table>';
+  document.getElementById('pgReembTabela').innerHTML = '<table><thead><tr><th>Nº</th><th>Sentido</th><th>Retirar da câmara</th><th>Qtd a retirar</th><th>Transformar em</th><th>Observação</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table>';
 }
 function PG_reembLinhasValidas(){ return PG_reembLista.filter(r => r.produto_saida || r.produto_entrada); }
 async function PG_reembSalvar(){
   const data = document.getElementById('pgData').value;
   const rows = PG_reembLinhasValidas();
-  const inc = rows.findIndex(r => !r.produto_saida || !r.produto_entrada || !(Number(r.qtd_saida) > 0) || !(Number(r.qtd_entrada) > 0));
-  if(inc >= 0){ alert('Linha ' + (PG_reembLista.indexOf(rows[inc]) + 1) + ' incompleta: informe produto e quantidade de saída e de entrada.'); return; }
+  const inc = rows.findIndex(r => !r.produto_saida || !r.produto_entrada || !(Number(r.qtd_saida) > 0) );
+  if(inc >= 0){ alert('Linha ' + (PG_reembLista.indexOf(rows[inc]) + 1) + ' incompleta: informe o produto a retirar, a quantidade e o produto a transformar.'); return; }
   try{
     const cli = getSupabaseClient();
     const d = await cli.from('reembalagem_ordens').delete().eq('data', data);
@@ -32149,7 +32148,7 @@ async function PG_reembSalvar(){
     if(rows.length){
       const ins = await cli.from('reembalagem_ordens').insert(rows.map((r, i) => ({
         data, ordem: i + 1, sentido: r.sentido, cod_saida: String(r.cod_saida || ''), produto_saida: r.produto_saida, qtd_saida: Number(r.qtd_saida), un_saida: r.un_saida || null,
-        cod_entrada: String(r.cod_entrada || ''), produto_entrada: r.produto_entrada, qtd_entrada: Number(r.qtd_entrada), un_entrada: r.un_entrada || null, observacao: r.observacao || null })));
+        cod_entrada: String(r.cod_entrada || ''), produto_entrada: r.produto_entrada, qtd_entrada: null, un_entrada: null, observacao: r.observacao || null })));
       if(ins.error) throw ins.error;
     }
     PG_reembData = data;
@@ -32167,18 +32166,18 @@ function PG_paginaReembalar(doc, pag, rows, data){
   doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...PG_TEXTO);
   doc.text('1. REEMBALAR - RETIRAR DA CÂMARA E TRANSFORMAR', 12, 31);
   doc.setFont('helvetica','normal'); doc.setFontSize(9);
-  doc.text('Retirar o produto da câmara na quantidade indicada e reembalar no produto de destino. Conferir a quantidade resultante e preencher a caneta.', 12, 36.5);
+  doc.text('Retirar o produto da câmara na quantidade indicada e reembalar no produto de destino. Anotar a quantidade realizada e preencher a caneta.', 12, 36.5);
   const nome = { FAB_LOJA: 'FÁBRICA p/ LOJA', LOJA_FAB: 'LOJA p/ FÁBRICA' };
   const q = (v, u) => PG_fmt(Number(v)) + (u ? ' ' + String(u).toLowerCase() : '');
   const body = rows.map((r, i) => [String(i + 1), nome[r.sentido] || '', (r.cod_saida ? r.cod_saida + ' · ' : '') + r.produto_saida, q(r.qtd_saida, r.un_saida),
-    (r.cod_entrada ? r.cod_entrada + ' · ' : '') + r.produto_entrada + (r.observacao ? '\nObs.: ' + r.observacao : ''), q(r.qtd_entrada, r.un_entrada), '', '', '']);
+    (r.cod_entrada ? r.cod_entrada + ' · ' : '') + r.produto_entrada + (r.observacao ? '\nObs.: ' + r.observacao : ''), '', '', '']);
   const min = 10;
-  for(let i = body.length; i < min; i++) body.push([String(i + 1), '', '', '', '', '', '', '', '']);
+  for(let i = body.length; i < min; i++) body.push([String(i + 1), '', '', '', '', '', '', '']);
   doc.autoTable(PG_estiloTabela({
     startY: 40, margin: { left: 12, right: 12 },
-    head: [['Nº','Sentido','RETIRAR DA CÂMARA (produto)','Qtd a retirar','TRANSFORMAR EM (produto)','Qtd resultante','Qtd realizada','Responsável','Hora']],
+    head: [['Nº','Sentido','RETIRAR DA CÂMARA (produto)','Qtd a retirar','TRANSFORMAR EM (produto)','Qtd realizada','Responsável','Hora']],
     body, bodyStyles: { minCellHeight: 12 },
-    columnStyles: { 0:{cellWidth:9,halign:'center',fontStyle:'bold'}, 1:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:7}, 2:{cellWidth:'auto',fontStyle:'bold'}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',textColor:PG_VERMELHO}, 4:{cellWidth:'auto',fontStyle:'bold'}, 5:{cellWidth:24,halign:'center',fontStyle:'bold',textColor:PG_VERMELHO}, 6:{cellWidth:22}, 7:{cellWidth:28}, 8:{cellWidth:16} }
+    columnStyles: { 0:{cellWidth:9,halign:'center',fontStyle:'bold'}, 1:{cellWidth:24,halign:'center',fontStyle:'bold',fontSize:7}, 2:{cellWidth:'auto',fontStyle:'bold'}, 3:{cellWidth:24,halign:'center',fontStyle:'bold',textColor:PG_VERMELHO}, 4:{cellWidth:'auto',fontStyle:'bold'}, 5:{cellWidth:26}, 6:{cellWidth:32}, 7:{cellWidth:18} }
   }));
   doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(85,85,85);
   const H = doc.internal.pageSize.getHeight();
