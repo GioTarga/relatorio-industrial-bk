@@ -30831,7 +30831,7 @@ function PG_maqInfoHtml(r){
 // Giro Dia: pães redondos (bilha, hambúrguer, sonho, superfofo) rodam na Sotorriva; pão de queijo e chipa na GA Pão de Queijo; o resto na GA.
 // Cada troca de máquina entre itens consecutivos da lista soma PG_SETUP_H de setup (o primeiro item não leva setup).
 const PG_SETUP_H = 0.5;
-const PG_INICIO_TURNO = 7.5;   // 07:30: início de todos os setores, base da previsão de entrega (início + lead time) no Resumo
+const PG_EMISSAO_H = 15;   // 15:00: a OP é emitida na véspera da produção; o lead time conta a partir daí (previsão de entrega no Resumo)
 function PG_maqGiro(r){
   const n = histNorm(r.produto);
   if(/bilha|cervejinha|hamburguer|sonho|superfofo/.test(n)) return 'Sotorriva';
@@ -31893,8 +31893,8 @@ function PG_paginaResumo(doc, pag){
   const body = [];
   PG_SETORES.forEach(s => {
     const l = PG_porSetor(s); if(!l.length) return;
-    // Previsão de entrega = início do turno (PG_INICIO_TURNO) + lead time cadastrado do produto (produto_lead_time, em horas)
-    const base = new Date(data + 'T00:00:00'); base.setMinutes(Math.round(PG_INICIO_TURNO * 60));
+    // Previsão de entrega = emissão da OP (véspera, PG_EMISSAO_H) + lead time cadastrado do produto (produto_lead_time, em horas)
+    const base = new Date(data + 'T00:00:00'); base.setDate(base.getDate() - 1); base.setMinutes(Math.round(PG_EMISSAO_H * 60));   // a OP é emitida na véspera
     const entrega = r => {
       const lt = PG_leadTime[PF_cod(r.codigo)];
       if(!(lt > 0)) return { lt: 's/ lead time', ent: 's/ lead time' };
