@@ -4911,7 +4911,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
       </div>
       <div id="alertTable"></div>
     </div>
@@ -4942,7 +4942,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
       </div>
       <div id="fabTable"></div>
     </div>
@@ -4973,7 +4973,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
       </div>
       <div id="lojaTable"></div>
     </div>
@@ -19670,11 +19670,31 @@ function getStockStatus(item){
 function shouldEnterProductionOrder(item){
   return calculateAvailableStock(item)<0;
 }
-// Estoque Segurança = Venda semanal + 20%. Retorna null se não há dados de venda.
-// Produtos com Estoque Segurança fixo (código → quantidade), no lugar da regra de venda + 20%
+// Exceção exclusiva — 12 salgados CRUS do Fritador, unidade 002/Fábrica.
+// Os valores vêm da coluna Segurança do CIGAM, na mesma unidade do estoque.
+// Referência inicial validada: Posicao_EstoquePC1_002 de 28/12/2026.
+// Nas próximas importações, a referência mais recente do relatório prevalece, inclusive zero.
+const FRIT_CRU_SEG_CIGAM_002={"7409":500,"7410":500,"7411":250,"7412":250,"7414":250,"7415":250,"7416":250,"7417":250,"7418":3000,"7419":1500,"7420":3000,"7421":1500};
+function fritCruCigam(cod){return Object.prototype.hasOwnProperty.call(FRIT_CRU_SEG_CIGAM_002,normCod(String(cod||'')));}
+function fritCruSegVal(v){
+  if(v==null||String(v).trim()==='')return null;
+  if(/^0(?:[.,]0+)?$/.test(String(v).trim()))return 0;
+  const n=parseNumOrNull(v);
+  return n!=null&&Number.isFinite(n)&&n>=0?n:null;
+}
+function fritCruSeguranca(cod,item){
+  const c=normCod(String(cod||''));
+  const direto=fritCruSegVal(item&&item.seguranca_cigam);
+  if(direto!==null)return direto;
+  const atual=(currentFab||[]).find(i=>normCod(String(i.codigo||''))===c);
+  const salvo=fritCruSegVal(atual&&atual.seguranca_cigam);
+  return salvo!==null?salvo:FRIT_CRU_SEG_CIGAM_002[c];
+}
+// Demais produtos: regras anteriores, inclusive a exceção fixa já existente.
 const SEGURANCA_FIXA={'6180':1775}; // Massa Pão Francês Premium 6H 75g PCT 2,5kg
 function calculateSafetyStock(item){
   const cod=normCod(item.codigo)||item.codigo;
+  if(item.tipo==='FABRICA'&&fritCruCigam(cod))return fritCruSeguranca(cod,item);
   if(SEGURANCA_FIXA[cod]!=null)return SEGURANCA_FIXA[cod];
   const venda=item.tipo==='FABRICA'?vendaFabMap[cod]:vendaLojaMap[cod];
   if(venda==null)return null;
@@ -22138,6 +22158,7 @@ function processFile(file,tipo){
       const iDesc=findCol(header,['descrição material','descricao material','descrição','descricao','desc','produto','nome']);
       const iEst=findCol(header,['estoque','saldo atual','qtd']);
       const iRes=findCol(header,['reserva','reservado','comprometido']);
+      const iSegCru=findCol(header,['segurança','seguranca']);
       // Validação das colunas essenciais
       const erros=[];
       if(iCod<0)erros.push('Código');
@@ -22213,7 +22234,13 @@ function processFile(file,tipo){
           estoque,reserva,
           familia:famUpper,
           classificacao:classif,
-          agrupado,agrupado_un,estoque_un,seguranca:0,diferenca:0,carregar:0
+          agrupado,agrupado_un,estoque_un,
+          ...(tipoItem==='FABRICA'&&fritCruCigam(codigo)
+            ? (()=>{const v=iSegCru>=0?fritCruSegVal(row[iSegCru]):null;
+                const seg=v!==null?v:fritCruSeguranca(codigo,null);
+                return {seguranca:seg,seguranca_cigam:seg};})()
+            : {seguranca:0}),
+          diferenca:0,carregar:0
         });
       }
       const summary={total:items.length+semCodigo+estoqueInvalido,validos:items.length,
