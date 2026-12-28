@@ -31841,6 +31841,33 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
   return pag + 1;
 }
 
+// Química: pré-pesagem de açúcar com canela para churros. Não altera a OP nem outras folhas.
+// 1435957 = churros frito (10 pct de 50 g/5 kg); 7414 = churros cru (2 pct de 500 g/5 kg).
+function PG_quimicaChurrosLinha(r){
+  const cod = normCod(String(r.codigo || '').trim());
+  const desc = PG_semAcento(r.produto || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  let tipo = cod === '1435957' ? 'FRITO' : cod === '7414' ? 'CRU' : '';
+  // Suporta seleção por descrição mesmo antes de vincular o código (só no Fritador).
+  if(!tipo && r.setor === 'FRITADOR' && /\bCHURROS\b/.test(desc) && !/\bMASSA\b|\bDOCINHO\b/.test(desc)){
+    if(/\bCRU\b|\bP\s*\/\s*FRITAR\b|\bPARA FRITAR\b/.test(desc)) tipo = 'CRU';
+    else if(/\bFRIT[OA]S?\b/.test(desc)) tipo = 'FRITO';
+  }
+  if(!tipo) return null;
+  const q = r.quantidade == null || r.quantidade === '' ? NaN : Number(r.quantidade);
+  if(Number.isFinite(q) && q <= 0) return null;
+  const u = PG_semAcento(r.unidade || '').toLowerCase().trim();
+  const pesoPacote = tipo === 'FRITO' ? 50 : 500;
+  const por5kg = tipo === 'FRITO' ? 10 : 2;
+  // Os dois SKUs são cadastrados em kg e têm embalagem de 5 kg; caixas/fardos têm o mesmo peso.
+  const pesoKg = /^kg$|^quilos?$|^quilogramas?$/.test(u) ? q : /^(cx|caixas?|fd|fardos?)$/.test(u) ? q * 5 : NaN;
+  // Acrescenta margem de 15% aos pacotes de ambos os tipos, depois arredonda para cima.
+  const n = Number.isFinite(pesoKg) && pesoKg > 0 ? Math.max(1, Math.ceil(pesoKg * por5kg / 5 * 1.15 - 1e-9)) : null;
+  const planejado = n == null ? (Number.isFinite(q) ? 'Conferir un.' : 'Conferir qtd.') : PG_fmt(n) + ' pct';
+  const estilo = { fillColor: [255,241,241], textColor: PG_VERMELHO, fontStyle: 'bold' };
+  return ['', { content: 'AÇÚCAR COM CANELA - CHURROS ' + tipo + ' - PCT ' + pesoPacote + ' g', styles: estilo },
+    { content: planejado, styles: estilo }, '', '', ':', ':'];
+}
+
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
 let PG_plRows = [];   // linhas do PLANTÃO da data (só preenchido na exportação do expediente, para as folhas de Química e Cozinha)
 function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
@@ -31855,19 +31882,26 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
   doc.text('Data:', xd, 30.5); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), xd + 11, 30.5);
   if(tipo === 'apontamento'){ doc.setFont('helvetica','normal'); doc.text('Líder:', 125, 30.5); doc.setDrawColor(...PG_LINHA); doc.line(137, 31, W - 12, 31); }
   const body = []; let nLinhas = 0;
+  const folhaQuimica = tipo === 'apontamento' && nome === 'QUÍMICA';
   PG_SETORES.forEach(s => {
     const l = PG_porSetor(s); if(!l.length) return;
     body.push([{ content: s, colSpan: tipo === 'embalagem' ? 5 : 7, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
     l.forEach(r => {
       nLinhas++;
       body.push(tipo === 'embalagem' ? [r.codigo || '', r.produto, PG_qtdTxt(r), PG_lojaTxt(r) || '-', r.destino || '-'] : [r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']);
+      const acucar = folhaQuimica ? PG_quimicaChurrosLinha(r) : null;
+      if(acucar){ body.push(acucar); nLinhas++; }
     });
   });
   if(tipo === 'apontamento'){   // produtos do plantão do mesmo dia (Química e Cozinha)
     PG_SETORES.forEach(s => {
       const l = PG_plRows.filter(r => r.setor === s && Number(r.quantidade) > 0); if(!l.length) return;
       body.push([{ content: 'PLANTÃO · ' + s, colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
-      l.forEach(r => { nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']); });
+      l.forEach(r => {
+        nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']);
+        const acucar = folhaQuimica ? PG_quimicaChurrosLinha(r) : null;
+        if(acucar){ body.push(acucar); nLinhas++; }
+      });
     });
   }
   const disp = 297 - 38 - 16; const cell = Math.max(3.6, Math.min(7.5, disp / (body.length + 3)));
