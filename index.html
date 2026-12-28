@@ -31935,6 +31935,217 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
   return pag + 1;
 }
 
+// COZINHA: somente recheios/componentes dos setores atendidos, sem abrir as sub-receitas em insumos.
+const PG_COZ_SETORES = ['CROISSANT','SALGADO','FRITADOR'];
+function PG_cozNorm(s){ return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
+function PG_cozTipo(it, produto){
+  const n = PG_cozNorm(it.nome), p = PG_cozNorm(produto);
+  if(!n || /^MASSA\b|^CROISSANT\b|^CHURROS SEM RECHEIO|^COBERTURA|^SOLUCAO|^SELANTE|^SUNSET|^GEMA|^FARINHA|^OLEO|^OREGANO|^GERGELIM/.test(n)) return '';
+  if(/^RECHEIO\b/.test(n)){
+    return /^(RECHEIO (DE )?)(CHOCOLATE|GOIABADA|DOCE DE LEITE)\b/.test(n) || String(it.cod || '').trim() ? 'Separar' : 'Preparar';
+  }
+  if(/^MOLHO TOMATE.*DOGUINHO|^CREME PASTEL DE BELEM/.test(n)) return String(it.cod || '').trim() ? 'Separar' : 'Preparar';
+  // Componentes de recheio que chegam prontos: não são quilos de recheio a fabricar.
+  if(/^LINGUICA/.test(n) && /CROQUETE/.test(p)) return 'Conferir';
+  if(/^(APRESUNTADO|PRESUNTO COZIDO|PEITO DE PERU|QUEIJO MUSSARELA|REQUEIJAO|HAMBURGUER|SALSICHA|SALAME|LINGUICA|DOCE DE LEITE|GOIABADA)\b/.test(n)) return 'Separar';
+  if(/^CHOCOLATE\b/.test(n) && /CHOCOLATE/.test(p)) return 'Separar';
+  return '';
+}
+function PG_cozNomeRecheio(n){
+  const t = PG_cozNorm(n);
+  if(/^RECHEIO FRANGO\b/.test(t)) return 'Recheio de frango';
+  if(/^RECHEIO DE APRESUNTADO,?\s*QUEIJO E REQUEIJAO/.test(t)) return 'Recheio de apresuntado, queijo e requeijão';
+  if(/^REQUEIJAO.*CHEDDAR/.test(t)) return 'Requeijão com cheddar';
+  if(/^REQUEIJAO/.test(t)) return 'Requeijão cremoso (conforme ficha)';
+  if(/^DOCE DE LEITE/.test(t)) return 'Doce de leite';
+  if(/^SALSICHA/.test(t)) return 'Salsicha';
+  if(/^APRESUNTADO/.test(t)) return 'Apresuntado';
+  if(/^LINGUICA CALABRESA/.test(t)) return 'Linguiça calabresa';
+  if(/^LINGUICA.*BLUMENAU/.test(t)) return 'Linguiça Blumenau';
+  if(/^HAMBURGUER/.test(t)) return 'Hambúrguer misto';
+  return String(n || '').trim().replace(/\s*-\s*(CX|KG|SACO|BALDE)\b.*$/i,'').toLowerCase().replace(/^./, c => c.toUpperCase());
+}
+function PG_cozProduto(r){
+  const m = String(r.maquina || '').trim().toUpperCase() || 'MÁQUINA NÃO INFORMADA';
+  const p = String(r.produto || r.codigo || '').replace(/^\d+\s*[-_]?\s*/, '').replace(/\b(?:BREAD KING|BKING|BK)\b/gi,'').replace(/\s+-\s+(?:CX|FD|C\s*\/?|PCT)\b.*$/i,'').replace(/\s{2,}/g,' ').trim();
+  return m + ' - ' + p + '\n' + PG_qtdTxt(r) + '  |  Cód. ' + (r.codigo || '-');
+}
+function PG_cozReceita(r){
+  if(!PG_REC) return null;
+  const c = normCod(String(r.codigo || '').trim());
+  const picks = cod => [...new Set(PG_REC.porCod[cod] || [])].filter(x => x._ing && x._ing.length);
+  // Não escolher uma ficha arbitrariamente caso haja mais de uma receita possível.
+  const ex = picks(c);
+  if(ex.length) return ex.length === 1 ? {rec:ex[0],cod:c} : {erro:'Mais de uma ficha vinculada ao código'};
+  const alt = [...new Set([PG_LOJA2FAB[c], ...(PG_FAB_LOJAS[c] || []), ...(EQUIV_GRUPOS.find(g => g.includes(c)) || [])].filter(x => x && x !== c))];
+  const a = [];
+  alt.forEach(k => picks(k).forEach(rec => { if(!a.some(x => x.rec === rec)) a.push({rec,cod:k}); }));
+  if(a.length) return a.length === 1 ? a[0] : {erro:'Mais de uma ficha equivalente; confirmar a receita'};
+  const rec = PG_REC.porNomeProd[PG_recNorm(r.produto)];
+  return rec && rec._ing && rec._ing.length ? {rec,cod:c} : null;
+}
+function PG_cozPecas(nome){
+  const n = PG_cozNorm(nome);
+  const un = [...n.matchAll(/\bC\s*\/?\s*(\d+)\s*(?:UNID(?:ADES)?|UN|UM)\b/g)].map(m => Number(m[1]));
+  const pct = /\bC\s*\/?\s*(\d+)\s*PCT(?:S)?\b/.exec(n);
+  const mult = /\b(\d+)\s*X\s*\d+(?:[,.]\d+)?\s*G(?:R)?\b/.exec(n);
+  if(un.length > 1) return 0;
+  if(pct) return (un[0] || (mult && Number(mult[1])) || 0) * Number(pct[1]);
+  return un[0] || 0;
+}
+function PG_cozPesoCx(nome){
+  const m = /\bC\s*\/?\s*(\d+(?:[,.]\d+)?)\s*KG\b/i.exec(nome || '');
+  return m ? Number(m[1].replace(',','.')) : 0;
+}
+function PG_cozPesoUn(nome){
+  const m = /(?:^|[^\d,.])(\d+(?:[,.]\d+)?)\s*G(?:R)?\b/i.exec(nome || '');
+  return m ? Number(m[1].replace(',','.')) : 0;
+}
+function PG_cozFator(r, ref){
+  const rec = ref.rec, q = Number(r.quantidade), u = histNorm(r.unidade || '');
+  const nome = rec.nome || '', prod = r.produto || '';
+  const peso = Number(rec.rendimento) || 0;
+  const cxKg = PG_cozPesoCx(prod), fichaKg = PG_cozPesoCx(nome);
+  const rend = peso > 0 ? peso : fichaKg;
+  const pecas = PG_cozPecas(nome); 
+  if(!(q > 0)) return null;
+  if(/^kg\b/.test(u)) return rend > 0 ? {f:q/rend} : null;
+  if(/^unid|^un$/.test(u)){
+    if(pecas > 0){
+      const note = PG_cozPesoUn(nome) && PG_cozPesoUn(prod) && PG_cozPesoUn(nome) !== PG_cozPesoUn(prod)
+        ? 'Peso unitário divergente na ficha (' + PG_cozPesoUn(nome) + ' g); cálculo pela quantidade de unidades.' : '';
+      return {f:q/pecas,nota:note};
+    }
+    // Usar etapas somente do SKU da ficha; não misturar embalagem de outro SKU.
+    const et = (PG_REC.etapas[ref.cod] || []), get = n => Number((et.find(x => x && x.nome === n) || {}).qtd) || 0;
+    const un = get('Unidades'), cx = get('Caixas');
+    if(un > 0 && cx > 0 && /\bCX\b/.test(PG_cozNorm(nome))) return {f:q*cx/un,nota:'Conversão unidades/caixa do mapa da ficha.'};
+    return null;
+  }
+  if(/^cx|^caix|^fard/.test(u)){
+    if(cxKg > 0 && rend > 0) return {f:q*cxKg/rend};
+    const cp = PG_cozPecas(prod);
+    if(cp > 0 && pecas > 0) return {f:q*cp/pecas};
+    // Mesmo SKU, ficha expressamente embalada em caixa/fardo, sem outra quantidade de caixa na OP.
+    const mesmo = normCod(String(r.codigo || '').trim()) === ref.cod;
+    const caixaFicha = /\bCX\s*C\s*\/?\s*\d+\s*(?:PCTS?|UN(?:ID)?|UM)\b/i.test(nome);
+    if(mesmo && caixaFicha && !cxKg && !cp) return {f:q,nota:'Caixa conforme embalagem da ficha: ' + nome.replace(/^.*?\bCX\s*/i,'CX ') + '.'};
+    return null;
+  }
+  return null;
+}
+function PG_cozCalcular(r){
+  if(!PG_COZ_SETORES.includes(r.setor) || !(Number(r.quantidade) > 0)) return null;
+  if(/\b(?:SEM|S\s*\/)\s*RECHEIO\b/i.test(r.produto || '')) return null;
+  const cod = normCod(String(r.codigo || '').trim());
+  const map = (PG_mat || {})[cod], mt = map && map.materiais || {};
+  let ing, fator, nota = '', origem = '';
+  if(r.setor === 'CROISSANT' && Array.isArray(mt.itens) && mt.itens.length && mt.por !== 'massa'){
+    ing = mt.itens;
+    fator = PG_matCarrinhos(r,map);
+    origem = 'Mapa de rendimentos';
+  }else{
+    const ref = PG_cozReceita(r);
+    if(!ref || ref.erro) return {pend:ref && ref.erro || 'Ficha do produto não vinculada; confirmar se possui recheio e a proporção.'};
+    ing = ref.rec._ing;
+    const conv = PG_cozFator(r,ref);
+    fator = conv && conv.f;
+    nota = conv && conv.nota || '';
+    origem = ref.rec.codigo || 'Catálogo de receitas';
+    if(ref.cod !== cod) origem += ' (SKU vinculado ' + ref.cod + ')';
+  }
+  const itens = ing.map(i => ({i,tipo:PG_cozTipo(i,r.produto)})).filter(x => x.tipo);
+  if(!itens.length) return null;
+  if(!(fator > 0) || !Number.isFinite(fator)) return {pend:'Sem conversão confiável da unidade programada para a ficha/mapa.',origem};
+  const out = [], pend = [];
+  itens.forEach(({i,tipo}) => {
+    const nome = PG_cozNomeRecheio(i.nome), peso = Number(i.qtd) * fator;
+    if(!/^KG$/i.test(String(i.un || '').trim()) || !(peso > 0) || !Number.isFinite(peso)){
+      pend.push(nome + ': quantidade/unidade em kg não confirmada.'); return;
+    }
+    if(tipo === 'Conferir'){
+      pend.push(nome + ': ' + PG_matF(peso,2) + ' kg na ficha; confirmar se é recheio ou componente da massa.'); return;
+    }
+    out.push({nome,tipo,kg:peso});
+  });
+  return {itens:out,pend:pend.join('\n'),origem,nota};
+}
+function PG_cozLinhas(){
+  const body = [], pend = [], obs = [];
+  const grupos = [{turno:PG_turno() === 'PLANTAO' ? 'PLANTÃO' : '',rows:PG_linhasValidas()}];
+  if(PG_turno() === 'NORMAL' && PG_plRows.length) grupos.push({turno:'PLANTÃO',rows:PG_plRows});
+  grupos.forEach(g => PG_COZ_SETORES.forEach(s => {
+    let abriu = false;
+    const rows = g.rows.filter(r => r.setor === s && Number(r.quantidade) > 0).slice().sort((a,b) => (a.maquina || 'ZZZ').localeCompare(b.maquina || 'ZZZ','pt-BR',{numeric:true}));
+    rows.forEach(r => {
+      const x = PG_cozCalcular(r);
+      if(!x) return;
+      const prod = PG_cozProduto(r);
+      if(x.itens && x.itens.length){
+        if(!abriu){ body.push([{content:(g.turno ? g.turno + ' · ' : '') + s,colSpan:6,styles:{fillColor:PG_VERMELHO,textColor:[255,255,255],fontStyle:'bold',cellPadding:1.5}}]); abriu = true; }
+        x.itens.forEach((i,j) => body.push([
+          j === 0 ? prod : prod.split('\n')[0],
+          i.nome + '\n' + i.tipo,
+          PG_matF(i.kg,3), '', '', ''
+        ]));
+        if(x.nota) obs.push((g.turno ? g.turno + ' · ' : '') + 'Cód. ' + r.codigo + ': ' + x.nota);
+      }
+      if(x.pend) pend.push([(g.turno ? g.turno + ' · ' : '') + s + '\n' + prod,x.pend + (x.origem ? '\n' + x.origem : '')]);
+    });
+  }));
+  return {body,pend,obs:[...new Set(obs)]};
+}
+function PG_paginaCozinha(doc,pag){
+  const data = document.getElementById('pgData').value;
+  const ini = doc.internal.getNumberOfPages(), linhas = PG_cozLinhas();
+  doc.addPage('a4','p');
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const headers = new Set();
+  const header = () => {
+    const page = doc.internal.getCurrentPageInfo().pageNumber;
+    if(headers.has(page)) return;
+    headers.add(page);
+    doc.setFillColor(...PG_VERMELHO); doc.rect(10,10,W-20,11,'F');
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(12);
+    doc.text('BREAD KING  ·  COZINHA',15,17.4);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text('Programação ' + PG_dataTxt(data),W-15,17.4,{align:'right'});
+    doc.setTextColor(...PG_TEXTO); doc.setFont('helvetica','bold'); doc.setFontSize(13);
+    doc.text('PROGRAMAÇÃO DE RECHEIOS',12,29);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+    doc.text('Preparar = fabricar o recheio. Separar = componente pronto.',12,34.5);
+    doc.text('Líder: __________________________________',12,39.5);
+    doc.text('Data: ' + PG_dataBR(data),W-12,39.5,{align:'right'});
+  };
+  const base = {
+    margin:{top:44,left:12,right:12,bottom:16}, rowPageBreak:'avoid', showHead:'everyPage',
+    styles:{font:'helvetica',fontSize:8.3,textColor:PG_TEXTO,lineColor:PG_LINHA,lineWidth:0.2,cellPadding:1.8,valign:'middle'},
+    didDrawPage:header
+  };
+  doc.autoTable(PG_estiloTabela({...base,startY:44,head:[['Máquina / Produto','Recheio / Componente','Previsto (kg)','Realizado (kg)','Início','Fim']],
+    body:linhas.body.length ? linhas.body : [[{content:'Nenhum recheio com quantidade confirmada na programação.',colSpan:6}]],
+    columnStyles:{0:{cellWidth:63,fontStyle:'bold'},1:{cellWidth:60},2:{cellWidth:19,halign:'right',fontStyle:'bold'},3:{cellWidth:18},4:{cellWidth:13},5:{cellWidth:13}}
+  }));
+  const avisos = linhas.pend.concat(linhas.obs.map(n => ['Observação da ficha',n]));
+  if(avisos.length){
+    let y = doc.lastAutoTable.finalY + 5;
+    if(y > H - 47){ doc.addPage('a4','p'); y = 44; }
+    doc.autoTable(PG_estiloTabela({...base,startY:y,head:[['PENDÊNCIAS / CONFERÊNCIAS','Motivo (não estimar kg sem confirmação)']],body:avisos,
+      headStyles:{fillColor:[115,75,22],textColor:[255,255,255],fontStyle:'bold',halign:'left'},
+      columnStyles:{0:{cellWidth:76,fontStyle:'bold'},1:{cellWidth:110}}
+    }));
+  }
+  const fim = doc.internal.getNumberOfPages();
+  for(let i=ini+1;i<=fim;i++){
+    doc.setPage(i);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
+    doc.text('Anotar o realizado e devolver ao PCP.',12,H-8);
+    doc.text('Folha ' + (pag+i-ini-1) + '  ·  Líder: _____________________',W-12,H-8,{align:'right'});
+  }
+  doc.setTextColor(...PG_TEXTO);
+  return pag + fim - ini;
+}
+
 // Resumo da OP (1 página vertical) para enviar por e-mail
 function PG_paginaResumo(doc, pag){
   const data = document.getElementById('pgData').value;
@@ -32263,7 +32474,7 @@ function PG_montar(doc, chave, pag){
   if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); }); pag = PG_folhaLavacao(doc, pag); pag = PG_paginaVerso(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
-  if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
+  if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaCozinha(doc, pag); }
   if(chave === 'resumo') pag = PG_paginaResumo(doc, pag);
   if(chave === 'verso') pag = PG_paginaVerso(doc, pag);
   if(chave === 'prio') pag = PG_paginaPrioridades(doc, pag);
