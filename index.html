@@ -6333,7 +6333,10 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         </div>
         <div class="panel">
           <h2 class="panel-title">Pedidos emitidos</h2>
-          <div class="pl-field" style="max-width:220px;margin-bottom:10px"><label for="plBuscaNum">Buscar pelo nº do plantão</label><input type="text" id="plBuscaNum" inputmode="numeric" placeholder="Ex.: 16" autocomplete="off"></div>
+          <div class="pl-row" style="margin-bottom:10px">
+            <div class="pl-field" style="max-width:220px"><label for="plBuscaNum">Buscar pelo nº do plantão</label><input type="text" id="plBuscaNum" inputmode="numeric" placeholder="Ex.: 16" autocomplete="off"></div>
+            <div class="pl-field" style="min-width:200px"><label for="plFiltroSetor">Filtrar por setor</label><select id="plFiltroSetor"><option value="">Todos os setores</option></select></div>
+          </div>
           <div class="abs-table-wrap">
             <table class="abs-table">
               <thead><tr><th class="abs-c">Nº</th><th>Data</th><th>Setor</th><th>Motivo</th><th class="abs-c">Colab.</th><th class="pl-num">Horas</th><th class="pl-num">Custo</th><th class="abs-c">Status</th><th></th></tr></thead>
@@ -29207,14 +29210,46 @@ function PL_juntar(){
   });
 }
 
+// Filtrar a visualização dos pedidos sem alterar o setor do formulário nem os dados gravados.
+function PL_setorChave(v){
+  return String(v || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+}
+function PL_atualizarFiltroSetor(pedidos){
+  const sel = document.getElementById('plFiltroSetor');
+  if(!sel) return '';
+  const selecionado = sel.value;
+  const anterior = sel.selectedOptions[0]?.textContent || '';
+  const setores = new Map();
+  [...Object.values(ABS_SETORES), 'Pão c/ Linguiça', ...pedidos.map(p => p.setor)].forEach(v => {
+    const nome = String(v || '').trim(), chave = PL_setorChave(nome);
+    if(chave && !setores.has(chave)) setores.set(chave, nome);
+  });
+  // Manter a seleção após editar, excluir ou recarregar o histórico.
+  if(selecionado && !setores.has(selecionado)) setores.set(selecionado, anterior || selecionado);
+  const opcoes = [...setores.entries()].sort((a,b) => a[1].localeCompare(b[1], 'pt-BR'));
+  sel.replaceChildren(new Option('Todos os setores', ''), ...opcoes.map(([chave,nome]) => new Option(nome,chave)));
+  sel.value = selecionado;
+  return sel.value;
+}
 document.addEventListener('input', e => { if(e.target && e.target.id === 'plBuscaNum') PL_renderHistorico(); });
-document.addEventListener('change', e => { const t = e.target; if(t && t.dataset && t.dataset.plst) PL_setStatus(t.dataset.plst, t.value); });
+document.addEventListener('change', e => {
+  const t = e.target;
+  if(t && t.id === 'plFiltroSetor') PL_renderHistorico();
+  else if(t && t.dataset && t.dataset.plst) PL_setStatus(t.dataset.plst, t.value);
+});
 function PL_renderHistorico(){
   const tb = document.getElementById('plHistorico');
   const busca = ((document.getElementById('plBuscaNum') || {}).value || '').replace(/\D/g, '');
   const todos = PL_juntar().sort((a, b) => b.data.localeCompare(a.data) || Number(b.numero) - Number(a.numero));
-  const lista = busca ? todos.filter(p => String(p.numero) === busca || (busca.length > 1 && String(p.numero).startsWith(busca))) : todos;
-  if(!lista.length){ tb.innerHTML = '<tr><td colspan="9" class="abs-vazio">' + (busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.') + '</td></tr>'; return; }
+  const setor = PL_atualizarFiltroSetor(todos);
+  const lista = todos.filter(p =>
+    (!setor || PL_setorChave(p.setor) === setor) &&
+    (!busca || String(p.numero) === busca || (busca.length > 1 && String(p.numero).startsWith(busca)))
+  );
+  if(!lista.length){
+    const msg = setor && busca ? 'Nenhum plantão encontrado com os filtros selecionados.' : setor ? 'Nenhum plantão encontrado neste setor.' : busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.';
+    tb.innerHTML = '<tr><td colspan="9" class="abs-vazio">' + msg + '</td></tr>'; return;
+  }
   const podeExc = PL_podeExcluir();
   tb.innerHTML = lista.map(p => `<tr><td class="abs-c">${p.numero}</td><td>${ABS_br(p.data)}</td><td>${ADM_esc(p.setor)}</td><td>${ADM_esc(p.motivo)}</td><td class="abs-c">${p.itens.length}</td><td class="pl-num">${p.aguardando ? '<span style="color:#b8860b;font-weight:700;">aguardando horários</span>' : PL_HRS(p.horas)}</td><td class="pl-num">${p.aguardando ? '–' : PL_BRL(p.custo)}</td>
     <td class="abs-c">${PL_statusSel(p)}</td>
