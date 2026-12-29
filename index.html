@@ -31935,7 +31935,7 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
   return pag + 1;
 }
 
-// COZINHA: somente recheios/componentes dos setores atendidos, sem abrir as sub-receitas em insumos.
+// COZINHA: recheios a preparar de Croissant/Salgado e todas as produções programadas no Fritador.
 const PG_COZ_SETORES = ['CROISSANT','SALGADO','FRITADOR'];
 function PG_cozNorm(s){ return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
 function PG_cozPreparar(it){
@@ -32087,11 +32087,15 @@ function PG_cozLinhas(){
     let abriu = false;
     const rows = g.rows.filter(r => r.setor === s && Number(r.quantidade) > 0).slice().sort((a,b) => (a.maquina || 'ZZZ').localeCompare(b.maquina || 'ZZZ','pt-BR',{numeric:true}));
     rows.forEach(r => {
-      const x = PG_cozCalcular(r);
-      if(!x) return;
+      const x = PG_cozCalcular(r) || {};
+      const temRecheio = !!(x.itens && x.itens.length);
+      // No Fritador, a cozinha também precisa conhecer a demanda de massa
+      // (ex.: mini churros), mesmo quando não há recheio a preparar.
+      const exibirSemRecheio = s === 'FRITADOR' && !temRecheio && !x.pend;
+      if(!temRecheio && !x.pend && !exibirSemRecheio) return;
       const prod = PG_cozProduto(r), maq = PG_cozMaquina(r), qtd = PG_qtdTxt(r);
       const area = (g.turno ? g.turno + ' · ' : '') + s;
-      if((x.itens && x.itens.length) || x.pend){
+      if(temRecheio || x.pend || exibirSemRecheio){
         if(!abriu){ body.push([{content:area,colSpan:5,styles:{fillColor:PG_VERMELHO,textColor:[255,255,255],fontStyle:'bold',cellPadding:1.5}}]); abriu = true; }
       }
       if(x.itens && x.itens.length){
@@ -32104,6 +32108,10 @@ function PG_cozLinhas(){
           totalPorRecheio.set(chave,t);
         });
         if(x.nota) obs.push([maq,prod,qtd,x.nota]);
+      }
+      if(exibirSemRecheio){
+        // Informativo de produção: não inventar peso de recheio nem de massa.
+        body.push([maq,prod,qtd,'','']);
       }
       if(x.pend){
         // A produção fica na sua própria seção, sem estimar os campos de recheio e kg.
@@ -32131,7 +32139,7 @@ function PG_paginaCozinha(doc,pag){
     doc.setFont('helvetica','normal'); doc.setFontSize(8);
     doc.text('Programação ' + PG_dataTxt(data),W-15,17.4,{align:'right'});
     doc.setTextColor(...PG_TEXTO); doc.setFont('helvetica','bold'); doc.setFontSize(13);
-    doc.text('PROGRAMAÇÃO DE RECHEIOS',12,29);
+    doc.text('PROGRAMAÇÃO DA COZINHA',12,29);
 
   };
   const base = {
@@ -32140,16 +32148,17 @@ function PG_paginaCozinha(doc,pag){
     didDrawPage:header
   };
   doc.autoTable(PG_estiloTabela({...base,startY:34,head:[['Máquina','Código / Produto','Qtd. programada','Recheio','Preparar (kg)']],
-    body:linhas.body.length ? linhas.body : [[{content:'Nenhum recheio a preparar com quantidade confirmada.',colSpan:5}]],
+    body:linhas.body.length ? linhas.body : [[{content:'Nenhuma produção da cozinha a exibir.',colSpan:5}]],
     columnStyles:{0:{cellWidth:30,fontStyle:'bold'},1:{cellWidth:75},2:{cellWidth:26,halign:'center'},3:{cellWidth:33},4:{cellWidth:22,halign:'right',fontStyle:'bold'}}
   }));
-  // Apenas a observação de conversão da ficha, em texto neutro, sem tabela de pendências.
-  if(linhas.obs.length){
+  // Ocultar a observação de embalagem da ficha na folha informativa da cozinha.
+  const obsImpressao = linhas.obs.filter(x => !/^Caixa conforme embalagem da ficha:/i.test(String(x[3] || "")));
+  if(obsImpressao.length){
     let y = doc.lastAutoTable.finalY + 2;
     if(y > H - 25){ doc.addPage('a4','p'); y = 34; }
     doc.autoTable({...base,startY:y,theme:'plain',showHead:'never',
       styles:{...base.styles,fontSize:8,lineWidth:0,cellPadding:1},
-      body:linhas.obs.map(x => ['Cód. ' + x[1].split(' - ')[0] + ': ' + x[3]]),
+      body:obsImpressao.map(x => ['Cód. ' + x[1].split(' - ')[0] + ': ' + x[3]]),
       columnStyles:{0:{cellWidth:186}}
     });
   }
