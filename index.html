@@ -4911,7 +4911,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
       </div>
       <div id="alertTable"></div>
     </div>
@@ -4942,7 +4942,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
       </div>
       <div id="fabTable"></div>
     </div>
@@ -4973,7 +4973,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="cell-num th-loja">Venda.Loja</div>
         <div class="cell-num th-cafe">Est.Café</div><div class="cell-num th-cafe">Res.Café</div>
         <div class="cell-num th-cafe">Agrup.Café</div><div class="cell-num th-saldo th-cafe">Saldo Café</div>
-        <div class="cell-num" title="Estoque Segurança = venda semanal + 20%, exceto regras específicas (crus do Fritador: coluna Segurança do CIGAM)">Est. Seg.</div>
+        <div class="cell-num" title="Estoque Segurança = Venda semanal + 20%">Est. Seg.</div>
       </div>
       <div id="lojaTable"></div>
     </div>
@@ -6333,10 +6333,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         </div>
         <div class="panel">
           <h2 class="panel-title">Pedidos emitidos</h2>
-          <div class="pl-row" style="margin-bottom:10px">
-            <div class="pl-field" style="max-width:220px"><label for="plBuscaNum">Buscar pelo nº do plantão</label><input type="text" id="plBuscaNum" inputmode="numeric" placeholder="Ex.: 16" autocomplete="off"></div>
-            <div class="pl-field" style="min-width:200px"><label for="plFiltroSetor">Filtrar por setor</label><select id="plFiltroSetor"><option value="">Todos os setores</option></select></div>
-          </div>
+          <div class="pl-field" style="max-width:220px;margin-bottom:10px"><label for="plBuscaNum">Buscar pelo nº do plantão</label><input type="text" id="plBuscaNum" inputmode="numeric" placeholder="Ex.: 16" autocomplete="off"></div>
           <div class="abs-table-wrap">
             <table class="abs-table">
               <thead><tr><th class="abs-c">Nº</th><th>Data</th><th>Setor</th><th>Motivo</th><th class="abs-c">Colab.</th><th class="pl-num">Horas</th><th class="pl-num">Custo</th><th class="abs-c">Status</th><th></th></tr></thead>
@@ -6544,6 +6541,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
         <div class="vq-bar" style="margin-top:0">
           <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="semana">Semana (seg–sáb)</option><option value="dia">Dia</option></select></div>
           <div class="vq-f"><label>Dia / semana do dia</label><input type="date" id="vqDiaAlvo"></div>
+          <div class="vq-f"><label>Base da previsão</label><select id="vqPrevBase"><option value="ano">Mesmo período do ano anterior</option><option value="recente">Últimas 8 semanas</option></select></div>
           <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
         </div>
         <div class="kpi-grid" id="vqPrevK"></div>
@@ -19673,31 +19671,11 @@ function getStockStatus(item){
 function shouldEnterProductionOrder(item){
   return calculateAvailableStock(item)<0;
 }
-// Exceção exclusiva — 12 salgados CRUS do Fritador, unidade 002/Fábrica.
-// Os valores vêm da coluna Segurança do CIGAM, na mesma unidade do estoque.
-// Referência inicial validada: Posicao_EstoquePC1_002 de 28/12/2026.
-// Nas próximas importações, a referência mais recente do relatório prevalece, inclusive zero.
-const FRIT_CRU_SEG_CIGAM_002={"7409":500,"7410":500,"7411":250,"7412":250,"7414":250,"7415":250,"7416":250,"7417":250,"7418":3000,"7419":1500,"7420":3000,"7421":1500};
-function fritCruCigam(cod){return Object.prototype.hasOwnProperty.call(FRIT_CRU_SEG_CIGAM_002,normCod(String(cod||'')));}
-function fritCruSegVal(v){
-  if(v==null||String(v).trim()==='')return null;
-  if(/^0(?:[.,]0+)?$/.test(String(v).trim()))return 0;
-  const n=parseNumOrNull(v);
-  return n!=null&&Number.isFinite(n)&&n>=0?n:null;
-}
-function fritCruSeguranca(cod,item){
-  const c=normCod(String(cod||''));
-  const direto=fritCruSegVal(item&&item.seguranca_cigam);
-  if(direto!==null)return direto;
-  const atual=(currentFab||[]).find(i=>normCod(String(i.codigo||''))===c);
-  const salvo=fritCruSegVal(atual&&atual.seguranca_cigam);
-  return salvo!==null?salvo:FRIT_CRU_SEG_CIGAM_002[c];
-}
-// Demais produtos: regras anteriores, inclusive a exceção fixa já existente.
+// Estoque Segurança = Venda semanal + 20%. Retorna null se não há dados de venda.
+// Produtos com Estoque Segurança fixo (código → quantidade), no lugar da regra de venda + 20%
 const SEGURANCA_FIXA={'6180':1775}; // Massa Pão Francês Premium 6H 75g PCT 2,5kg
 function calculateSafetyStock(item){
   const cod=normCod(item.codigo)||item.codigo;
-  if(item.tipo==='FABRICA'&&fritCruCigam(cod))return fritCruSeguranca(cod,item);
   if(SEGURANCA_FIXA[cod]!=null)return SEGURANCA_FIXA[cod];
   const venda=item.tipo==='FABRICA'?vendaFabMap[cod]:vendaLojaMap[cod];
   if(venda==null)return null;
@@ -22161,7 +22139,6 @@ function processFile(file,tipo){
       const iDesc=findCol(header,['descrição material','descricao material','descrição','descricao','desc','produto','nome']);
       const iEst=findCol(header,['estoque','saldo atual','qtd']);
       const iRes=findCol(header,['reserva','reservado','comprometido']);
-      const iSegCru=findCol(header,['segurança','seguranca']);
       // Validação das colunas essenciais
       const erros=[];
       if(iCod<0)erros.push('Código');
@@ -22237,13 +22214,7 @@ function processFile(file,tipo){
           estoque,reserva,
           familia:famUpper,
           classificacao:classif,
-          agrupado,agrupado_un,estoque_un,
-          ...(tipoItem==='FABRICA'&&fritCruCigam(codigo)
-            ? (()=>{const v=iSegCru>=0?fritCruSegVal(row[iSegCru]):null;
-                const seg=v!==null?v:fritCruSeguranca(codigo,null);
-                return {seguranca:seg,seguranca_cigam:seg};})()
-            : {seguranca:0}),
-          diferenca:0,carregar:0
+          agrupado,agrupado_un,estoque_un,seguranca:0,diferenca:0,carregar:0
         });
       }
       const summary={total:items.length+semCodigo+estoqueInvalido,validos:items.length,
@@ -29210,46 +29181,14 @@ function PL_juntar(){
   });
 }
 
-// Filtrar a visualização dos pedidos sem alterar o setor do formulário nem os dados gravados.
-function PL_setorChave(v){
-  return String(v || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
-}
-function PL_atualizarFiltroSetor(pedidos){
-  const sel = document.getElementById('plFiltroSetor');
-  if(!sel) return '';
-  const selecionado = sel.value;
-  const anterior = sel.selectedOptions[0]?.textContent || '';
-  const setores = new Map();
-  [...Object.values(ABS_SETORES), 'Pão c/ Linguiça', ...pedidos.map(p => p.setor)].forEach(v => {
-    const nome = String(v || '').trim(), chave = PL_setorChave(nome);
-    if(chave && !setores.has(chave)) setores.set(chave, nome);
-  });
-  // Manter a seleção após editar, excluir ou recarregar o histórico.
-  if(selecionado && !setores.has(selecionado)) setores.set(selecionado, anterior || selecionado);
-  const opcoes = [...setores.entries()].sort((a,b) => a[1].localeCompare(b[1], 'pt-BR'));
-  sel.replaceChildren(new Option('Todos os setores', ''), ...opcoes.map(([chave,nome]) => new Option(nome,chave)));
-  sel.value = selecionado;
-  return sel.value;
-}
 document.addEventListener('input', e => { if(e.target && e.target.id === 'plBuscaNum') PL_renderHistorico(); });
-document.addEventListener('change', e => {
-  const t = e.target;
-  if(t && t.id === 'plFiltroSetor') PL_renderHistorico();
-  else if(t && t.dataset && t.dataset.plst) PL_setStatus(t.dataset.plst, t.value);
-});
+document.addEventListener('change', e => { const t = e.target; if(t && t.dataset && t.dataset.plst) PL_setStatus(t.dataset.plst, t.value); });
 function PL_renderHistorico(){
   const tb = document.getElementById('plHistorico');
   const busca = ((document.getElementById('plBuscaNum') || {}).value || '').replace(/\D/g, '');
   const todos = PL_juntar().sort((a, b) => b.data.localeCompare(a.data) || Number(b.numero) - Number(a.numero));
-  const setor = PL_atualizarFiltroSetor(todos);
-  const lista = todos.filter(p =>
-    (!setor || PL_setorChave(p.setor) === setor) &&
-    (!busca || String(p.numero) === busca || (busca.length > 1 && String(p.numero).startsWith(busca)))
-  );
-  if(!lista.length){
-    const msg = setor && busca ? 'Nenhum plantão encontrado com os filtros selecionados.' : setor ? 'Nenhum plantão encontrado neste setor.' : busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.';
-    tb.innerHTML = '<tr><td colspan="9" class="abs-vazio">' + msg + '</td></tr>'; return;
-  }
+  const lista = busca ? todos.filter(p => String(p.numero) === busca || (busca.length > 1 && String(p.numero).startsWith(busca))) : todos;
+  if(!lista.length){ tb.innerHTML = '<tr><td colspan="9" class="abs-vazio">' + (busca ? 'Nenhum plantão com o nº ' + busca + '.' : 'Nenhum pedido emitido ainda.') + '</td></tr>'; return; }
   const podeExc = PL_podeExcluir();
   tb.innerHTML = lista.map(p => `<tr><td class="abs-c">${p.numero}</td><td>${ABS_br(p.data)}</td><td>${ADM_esc(p.setor)}</td><td>${ADM_esc(p.motivo)}</td><td class="abs-c">${p.itens.length}</td><td class="pl-num">${p.aguardando ? '<span style="color:#b8860b;font-weight:700;">aguardando horários</span>' : PL_HRS(p.horas)}</td><td class="pl-num">${p.aguardando ? '–' : PL_BRL(p.custo)}</td>
     <td class="abs-c">${PL_statusSel(p)}</td>
@@ -31876,33 +31815,6 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
   return pag + 1;
 }
 
-// Química: pré-pesagem de açúcar com canela para churros. Não altera a OP nem outras folhas.
-// 1435957 = churros frito (10 pct de 50 g/5 kg); 7414 = churros cru (2 pct de 500 g/5 kg).
-function PG_quimicaChurrosLinha(r){
-  const cod = normCod(String(r.codigo || '').trim());
-  const desc = PG_semAcento(r.produto || '').toUpperCase().replace(/\s+/g, ' ').trim();
-  let tipo = cod === '1435957' ? 'FRITO' : cod === '7414' ? 'CRU' : '';
-  // Suporta seleção por descrição mesmo antes de vincular o código (só no Fritador).
-  if(!tipo && r.setor === 'FRITADOR' && /\bCHURROS\b/.test(desc) && !/\bMASSA\b|\bDOCINHO\b/.test(desc)){
-    if(/\bCRU\b|\bP\s*\/\s*FRITAR\b|\bPARA FRITAR\b/.test(desc)) tipo = 'CRU';
-    else if(/\bFRIT[OA]S?\b/.test(desc)) tipo = 'FRITO';
-  }
-  if(!tipo) return null;
-  const q = r.quantidade == null || r.quantidade === '' ? NaN : Number(r.quantidade);
-  if(Number.isFinite(q) && q <= 0) return null;
-  const u = PG_semAcento(r.unidade || '').toLowerCase().trim();
-  const pesoPacote = tipo === 'FRITO' ? 50 : 500;
-  const por5kg = tipo === 'FRITO' ? 10 : 2;
-  // Os dois SKUs são cadastrados em kg e têm embalagem de 5 kg; caixas/fardos têm o mesmo peso.
-  const pesoKg = /^kg$|^quilos?$|^quilogramas?$/.test(u) ? q : /^(cx|caixas?|fd|fardos?)$/.test(u) ? q * 5 : NaN;
-  // Acrescenta margem de 15% aos pacotes de ambos os tipos, depois arredonda para cima.
-  const n = Number.isFinite(pesoKg) && pesoKg > 0 ? Math.max(1, Math.ceil(pesoKg * por5kg / 5 * 1.15 - 1e-9)) : null;
-  const planejado = n == null ? (Number.isFinite(q) ? 'Conferir un.' : 'Conferir qtd.') : PG_fmt(n) + ' pct';
-  const estilo = { fillColor: [255,241,241], textColor: PG_VERMELHO, fontStyle: 'bold' };
-  return ['', { content: 'AÇÚCAR COM CANELA - CHURROS ' + tipo + ' - PCT ' + pesoPacote + ' g', styles: estilo },
-    { content: planejado, styles: estilo }, '', '', ':', ':'];
-}
-
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
 let PG_plRows = [];   // linhas do PLANTÃO da data (só preenchido na exportação do expediente, para as folhas de Química e Cozinha)
 function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
@@ -31917,26 +31829,19 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
   doc.text('Data:', xd, 30.5); doc.setFont('helvetica','bold'); doc.text(PG_dataBR(data), xd + 11, 30.5);
   if(tipo === 'apontamento'){ doc.setFont('helvetica','normal'); doc.text('Líder:', 125, 30.5); doc.setDrawColor(...PG_LINHA); doc.line(137, 31, W - 12, 31); }
   const body = []; let nLinhas = 0;
-  const folhaQuimica = tipo === 'apontamento' && nome === 'QUÍMICA';
   PG_SETORES.forEach(s => {
     const l = PG_porSetor(s); if(!l.length) return;
     body.push([{ content: s, colSpan: tipo === 'embalagem' ? 5 : 7, styles: { fillColor: [34,34,34], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
     l.forEach(r => {
       nLinhas++;
       body.push(tipo === 'embalagem' ? [r.codigo || '', r.produto, PG_qtdTxt(r), PG_lojaTxt(r) || '-', r.destino || '-'] : [r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']);
-      const acucar = folhaQuimica ? PG_quimicaChurrosLinha(r) : null;
-      if(acucar){ body.push(acucar); nLinhas++; }
     });
   });
   if(tipo === 'apontamento'){   // produtos do plantão do mesmo dia (Química e Cozinha)
     PG_SETORES.forEach(s => {
       const l = PG_plRows.filter(r => r.setor === s && Number(r.quantidade) > 0); if(!l.length) return;
       body.push([{ content: 'PLANTÃO · ' + s, colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
-      l.forEach(r => {
-        nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']);
-        const acucar = folhaQuimica ? PG_quimicaChurrosLinha(r) : null;
-        if(acucar){ body.push(acucar); nLinhas++; }
-      });
+      l.forEach(r => { nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']); });
     });
   }
   const disp = 297 - 38 - 16; const cell = Math.max(3.6, Math.min(7.5, disp / (body.length + 3)));
@@ -31968,256 +31873,6 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
     doc.text('Linhas destacadas trazem instrução de destino e a quantidade a embalar para a loja.', 12, 297 - 8);
   }else PG_rodape(doc, pag);
   return pag + 1;
-}
-
-// COZINHA: recheios a preparar de Croissant/Salgado e todas as produções programadas no Fritador.
-const PG_COZ_SETORES = ['CROISSANT','SALGADO','FRITADOR'];
-function PG_cozNorm(s){ return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
-function PG_cozPreparar(it){
-  const n = PG_cozNorm(it.nome);
-  if(String(it.cod || '').trim()) return false; // componente pronto, separado pelo líder do setor
-  if(/^RECHEIO\b/.test(n)) return !/^(RECHEIO (DE )?)(CHOCOLATE|GOIABADA|DOCE DE LEITE)\b/.test(n);
-  return /^MOLHO TOMATE.*DOGUINHO|^CREME PASTEL DE BELEM/.test(n);
-}
-function PG_cozSabor(produto){
-  const p = PG_cozNorm(produto);
-  if(/BELEM/.test(p)) return 'Creme de Belém';
-  if(/\b(?:PRESUNTO|APRESUNTADO|PRES)\s*(?:(?:E|C)\s*|[\/\-]\s*)?QUEIJO\b|PRESQUEIJO/.test(p)) return 'Presunto e queijo';
-  if(/\bFRANGO\b/.test(p)) return 'Frango';
-  if(/\bCARNE\b/.test(p)) return 'Carne';
-  if(/\bCALABRESA\b/.test(p)) return 'Calabresa';
-  if(/\bPIZZA\b/.test(p)) return 'Pizza';
-  if(/\bPALMITO\b/.test(p)) return 'Palmito';
-  if(/\b(?:FILE|FILE MIGNON)\b/.test(p)) return 'Filé';
-  if(/\b(?:4|QUATRO)\s+QUEIJOS\b/.test(p)) return 'Quatro queijos';
-  if(/CHOCOLATE BRANCO/.test(p)) return 'Chocolate branco';
-  if(/CHOCOLATE/.test(p)) return 'Chocolate';
-  if(/GOIABADA/.test(p)) return 'Goiabada';
-  if(/DOCE DE LEITE/.test(p)) return 'Doce de leite';
-  if(/REQUEIJAO|CATUPIRY/.test(p) && !/\bQUEIJO\b/.test(p)) return 'Requeijão';
-  if(/\bQUEIJO\b/.test(p)) return 'Queijo';
-  return '';
-}
-function PG_cozNomeRecheio(n, produto){
-  const t = PG_cozNorm(n);
-  // Molhos e cremes fabricados são preparações distintas, não o ingrediente pronto do produto.
-  if(/^MOLHO TOMATE/.test(t)) return 'Molho de tomate';
-  if(/^CREME PASTEL DE BELEM/.test(t)) return 'Creme de Belém';
-  const sabor = PG_cozSabor(produto);
-  if(sabor) return sabor;
-  // Se a descrição não indicar o sabor, mantenha o sabor real da ficha.
-  if(/^RECHEIO\b/.test(t)){
-    const base = String(n || '').trim().replace(/^RECHEIO\s*(?:DE\s+)?/i,'').replace(/\s*\(.*$/,'').replace(/\s+P\s*\/.*$/i,'').trim();
-    return PG_cozSabor(base) || base.toLowerCase().replace(/^./, c => c.toUpperCase());
-  }
-  return String(n || '').trim();
-}
-function PG_cozMaquina(r){ return String(r.maquina || '').trim().toUpperCase() || 'NÃO INFORMADA'; }
-function PG_cozProduto(r){
-  const p = String(r.produto || r.codigo || '').replace(/^\d+\s*[-_]?\s*/, '').replace(/\b(?:BREAD KING|BKING|BK)\b/gi,'').replace(/\s+-\s+(?:CX|FD|C\s*\/?|PCT)\b.*$/i,'').replace(/\s{2,}/g,' ').trim();
-  return (r.codigo || '-') + ' - ' + p;
-}
-function PG_cozReceita(r){
-  if(!PG_REC) return null;
-  const c = normCod(String(r.codigo || '').trim());
-  const picks = cod => [...new Set(PG_REC.porCod[cod] || [])].filter(x => x._ing && x._ing.length);
-  // Não escolher uma ficha arbitrariamente caso haja mais de uma receita possível.
-  const ex = picks(c);
-  if(ex.length) return ex.length === 1 ? {rec:ex[0],cod:c} : {erro:'Mais de uma ficha vinculada ao código'};
-  const alt = [...new Set([PG_LOJA2FAB[c], ...(PG_FAB_LOJAS[c] || []), ...(EQUIV_GRUPOS.find(g => g.includes(c)) || [])].filter(x => x && x !== c))];
-  const a = [];
-  alt.forEach(k => picks(k).forEach(rec => { if(!a.some(x => x.rec === rec)) a.push({rec,cod:k}); }));
-  if(a.length) return a.length === 1 ? a[0] : {erro:'Mais de uma ficha equivalente; confirmar a receita'};
-  const rec = PG_REC.porNomeProd[PG_recNorm(r.produto)];
-  return rec && rec._ing && rec._ing.length ? {rec,cod:c} : null;
-}
-function PG_cozPecas(nome){
-  const n = PG_cozNorm(nome);
-  const un = [...n.matchAll(/\bC\s*\/?\s*(\d+)\s*(?:UNID(?:ADES)?|UN|UM)\b/g)].map(m => Number(m[1]));
-  const pct = /\bC\s*\/?\s*(\d+)\s*PCT(?:S)?\b/.exec(n);
-  const mult = /\b(\d+)\s*X\s*\d+(?:[,.]\d+)?\s*G(?:R)?\b/.exec(n);
-  if(un.length > 1) return 0;
-  if(pct) return (un[0] || (mult && Number(mult[1])) || 0) * Number(pct[1]);
-  return un[0] || 0;
-}
-function PG_cozPesoCx(nome){
-  const m = /\bC\s*\/?\s*(\d+(?:[,.]\d+)?)\s*KG\b/i.exec(nome || '');
-  return m ? Number(m[1].replace(',','.')) : 0;
-}
-function PG_cozPesoUn(nome){
-  const m = /(?:^|[^\d,.])(\d+(?:[,.]\d+)?)\s*G(?:R)?\b/i.exec(nome || '');
-  return m ? Number(m[1].replace(',','.')) : 0;
-}
-function PG_cozFator(r, ref){
-  const rec = ref.rec, q = Number(r.quantidade), u = histNorm(r.unidade || '');
-  const nome = rec.nome || '', prod = r.produto || '';
-  const peso = Number(rec.rendimento) || 0;
-  const cxKg = PG_cozPesoCx(prod), fichaKg = PG_cozPesoCx(nome);
-  const rend = peso > 0 ? peso : fichaKg;
-  const pecas = PG_cozPecas(nome); 
-  if(!(q > 0)) return null;
-  if(/^kg\b/.test(u)) return rend > 0 ? {f:q/rend} : null;
-  if(/^unid|^un$/.test(u)){
-    if(pecas > 0){
-      const note = PG_cozPesoUn(nome) && PG_cozPesoUn(prod) && PG_cozPesoUn(nome) !== PG_cozPesoUn(prod)
-        ? 'Peso unitário divergente na ficha (' + PG_cozPesoUn(nome) + ' g); cálculo pela quantidade de unidades.' : '';
-      return {f:q/pecas,nota:note};
-    }
-    // Usar etapas somente do SKU da ficha; não misturar embalagem de outro SKU.
-    const et = (PG_REC.etapas[ref.cod] || []), get = n => Number((et.find(x => x && x.nome === n) || {}).qtd) || 0;
-    const un = get('Unidades'), cx = get('Caixas');
-    if(un > 0 && cx > 0 && /\bCX\b/.test(PG_cozNorm(nome))) return {f:q*cx/un,nota:'Conversão unidades/caixa do mapa da ficha.'};
-    return null;
-  }
-  if(/^cx|^caix|^fard/.test(u)){
-    if(cxKg > 0 && rend > 0) return {f:q*cxKg/rend};
-    const cp = PG_cozPecas(prod);
-    if(cp > 0 && pecas > 0) return {f:q*cp/pecas};
-    // Mesmo SKU, ficha expressamente embalada em caixa/fardo, sem outra quantidade de caixa na OP.
-    const mesmo = normCod(String(r.codigo || '').trim()) === ref.cod;
-    const caixaFicha = /\bCX\s*C\s*\/?\s*\d+\s*(?:PCTS?|UN(?:ID)?|UM)\b/i.test(nome);
-    if(mesmo && caixaFicha && !cxKg && !cp) return {f:q,nota:'Caixa conforme embalagem da ficha: ' + nome.replace(/^.*?\bCX\s*/i,'CX ') + '.'};
-    return null;
-  }
-  return null;
-}
-function PG_cozCalcular(r){
-  if(!PG_COZ_SETORES.includes(r.setor) || !(Number(r.quantidade) > 0)) return null;
-  if(/\b(?:SEM|S\s*\/)\s*RECHEIO\b/i.test(r.produto || '')) return null;
-  const cod = normCod(String(r.codigo || '').trim());
-  const map = (PG_mat || {})[cod], mt = map && map.materiais || {};
-  let ing, fator, nota = '', origem = '';
-  if(r.setor === 'CROISSANT' && Array.isArray(mt.itens) && mt.itens.length && mt.por !== 'massa'){
-    ing = mt.itens;
-    fator = PG_matCarrinhos(r,map);
-    origem = 'Mapa de rendimentos';
-  }else{
-    const ref = PG_cozReceita(r);
-    if(!ref || ref.erro) return {pend:ref && ref.erro || 'Ficha do produto não vinculada; confirmar se possui recheio e a proporção.'};
-    ing = ref.rec._ing;
-    const conv = PG_cozFator(r,ref);
-    fator = conv && conv.f;
-    nota = conv && conv.nota || '';
-    origem = ref.rec.codigo || 'Catálogo de receitas';
-    if(ref.cod !== cod) origem += ' (SKU vinculado ' + ref.cod + ')';
-  }
-  const itens = ing.filter(i => PG_cozPreparar(i));
-  if(!itens.length) return null;
-  if(!(fator > 0) || !Number.isFinite(fator)) return {pend:'Sem conversão confiável da unidade programada para a ficha/mapa.',origem};
-  const out = [], pend = [];
-  itens.forEach(i => {
-    const nome = PG_cozNomeRecheio(i.nome,r.produto), peso = Number(i.qtd) * fator;
-    if(!/^KG$/i.test(String(i.un || '').trim()) || !(peso > 0) || !Number.isFinite(peso)){
-      pend.push(nome + ': quantidade/unidade em kg não confirmada.'); return;
-    }
-    out.push({nome,kg:peso});
-  });
-  return {itens:out,pend:pend.join('\n'),origem,nota};
-}
-function PG_cozLinhas(){
-  const body = [], pend = [], obs = [], totalPorRecheio = new Map();
-  const grupos = [{turno:PG_turno() === 'PLANTAO' ? 'PLANTÃO' : '',rows:PG_linhasValidas()}];
-  if(PG_turno() === 'NORMAL' && PG_plRows.length) grupos.push({turno:'PLANTÃO',rows:PG_plRows});
-  grupos.forEach(g => PG_COZ_SETORES.forEach(s => {
-    let abriu = false;
-    const rows = g.rows.filter(r => r.setor === s && Number(r.quantidade) > 0).slice().sort((a,b) => (a.maquina || 'ZZZ').localeCompare(b.maquina || 'ZZZ','pt-BR',{numeric:true}));
-    rows.forEach(r => {
-      const x = PG_cozCalcular(r) || {};
-      const temRecheio = !!(x.itens && x.itens.length);
-      // No Fritador, a cozinha também precisa conhecer a demanda de massa
-      // (ex.: mini churros), mesmo quando não há recheio a preparar.
-      const exibirSemRecheio = s === 'FRITADOR' && !temRecheio && !x.pend;
-      if(!temRecheio && !x.pend && !exibirSemRecheio) return;
-      const prod = PG_cozProduto(r), maq = PG_cozMaquina(r), qtd = PG_qtdTxt(r);
-      const area = (g.turno ? g.turno + ' · ' : '') + s;
-      if(temRecheio || x.pend || exibirSemRecheio){
-        if(!abriu){ body.push([{content:area,colSpan:5,styles:{fillColor:PG_VERMELHO,textColor:[255,255,255],fontStyle:'bold',cellPadding:1.5}}]); abriu = true; }
-      }
-      if(x.itens && x.itens.length){
-        x.itens.forEach(i => {
-          body.push([maq,prod,qtd,i.nome,PG_matF(i.kg,3)]);
-          // Consolidar os pesos numéricos antes de formatar e arredondar a exibição.
-          const chave = PG_cozNorm(i.nome);
-          const t = totalPorRecheio.get(chave) || {nome:i.nome,kg:0};
-          t.kg += i.kg;
-          totalPorRecheio.set(chave,t);
-        });
-        if(x.nota) obs.push([maq,prod,qtd,x.nota]);
-      }
-      if(exibirSemRecheio){
-        // Informativo de produção: não inventar peso de recheio nem de massa.
-        body.push([maq,prod,qtd,'','']);
-      }
-      if(x.pend){
-        // A produção fica na sua própria seção, sem estimar os campos de recheio e kg.
-        body.push([maq,prod,qtd,'','']);
-        pend.push([maq,prod,qtd,area + ': ' + x.pend + (x.origem ? '\n' + x.origem : '')]);
-      }
-    });
-  }));
-  const totais = [...totalPorRecheio.values()].sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
-  return {body,pend,obs,totais,totalGeral:totais.reduce((a,t) => a+t.kg,0)};
-}
-function PG_paginaCozinha(doc,pag){
-  const data = document.getElementById('pgData').value;
-  const ini = doc.internal.getNumberOfPages(), linhas = PG_cozLinhas();
-  doc.addPage('a4','p');
-  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-  const headers = new Set();
-  const header = () => {
-    const page = doc.internal.getCurrentPageInfo().pageNumber;
-    if(headers.has(page)) return;
-    headers.add(page);
-    doc.setFillColor(...PG_VERMELHO); doc.rect(10,10,W-20,11,'F');
-    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(12);
-    doc.text('BREAD KING  ·  COZINHA',15,17.4);
-    doc.setFont('helvetica','normal'); doc.setFontSize(8);
-    doc.text('Programação ' + PG_dataTxt(data),W-15,17.4,{align:'right'});
-    doc.setTextColor(...PG_TEXTO); doc.setFont('helvetica','bold'); doc.setFontSize(13);
-    doc.text('PROGRAMAÇÃO DA COZINHA',12,29);
-
-  };
-  const base = {
-    margin:{top:34,left:12,right:12,bottom:16}, rowPageBreak:'avoid', showHead:'everyPage',
-    styles:{font:'helvetica',fontSize:9,textColor:PG_TEXTO,lineColor:PG_LINHA,lineWidth:0.2,cellPadding:1.8,valign:'middle'},
-    didDrawPage:header
-  };
-  doc.autoTable(PG_estiloTabela({...base,startY:34,head:[['Máquina','Código / Produto','Qtd. programada','Recheio','Preparar (kg)']],
-    body:linhas.body.length ? linhas.body : [[{content:'Nenhuma produção da cozinha a exibir.',colSpan:5}]],
-    columnStyles:{0:{cellWidth:30,fontStyle:'bold'},1:{cellWidth:75},2:{cellWidth:26,halign:'center'},3:{cellWidth:33},4:{cellWidth:22,halign:'right',fontStyle:'bold'}}
-  }));
-  // Ocultar a observação de embalagem da ficha na folha informativa da cozinha.
-  const obsImpressao = linhas.obs.filter(x => !/^Caixa conforme embalagem da ficha:/i.test(String(x[3] || "")));
-  if(obsImpressao.length){
-    let y = doc.lastAutoTable.finalY + 2;
-    if(y > H - 25){ doc.addPage('a4','p'); y = 34; }
-    doc.autoTable({...base,startY:y,theme:'plain',showHead:'never',
-      styles:{...base.styles,fontSize:8,lineWidth:0,cellPadding:1},
-      body:obsImpressao.map(x => ['Cód. ' + x[1].split(' - ')[0] + ': ' + x[3]]),
-      columnStyles:{0:{cellWidth:186}}
-    });
-  }
-  // Resumo diário: soma apenas os recheios efetivamente a preparar, incluindo o plantão quando exibido.
-  const resumo = linhas.totais.map(t => [t.nome,PG_matF(t.kg,3)]);
-  if(resumo.length){
-    const estTotal = {fontStyle:'bold',fillColor:PG_CINZA};
-    resumo.push([{content:'TOTAL GERAL',styles:estTotal},{content:PG_matF(linhas.totalGeral,3),styles:{...estTotal,halign:'right'}}]);
-  }else resumo.push([{content:'Nenhum recheio com quantidade confirmada.',colSpan:2}]);
-  let yResumo = doc.lastAutoTable.finalY + 6;
-  if(yResumo > H - 47){ doc.addPage('a4','p'); yResumo = 34; }
-  doc.autoTable(PG_estiloTabela({...base,startY:yResumo,pageBreak:'avoid',
-    head:[[{content:'RESUMO DO DIA - RECHEIOS A PREPARAR',colSpan:2,styles:{fillColor:PG_VERMELHO,textColor:[255,255,255],halign:'left'}}],
-          ['Recheio',linhas.pend.length ? 'Total confirmado (kg)' : 'Total a preparar (kg)']],
-    body:resumo, columnStyles:{0:{cellWidth:132},1:{cellWidth:54,halign:'right',fontStyle:'bold'}}
-  }));
-  const fim = doc.internal.getNumberOfPages();
-  for(let i=ini+1;i<=fim;i++){
-    doc.setPage(i);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(102,102,102);
-    doc.text('Folha ' + (pag+i-ini-1),W-12,H-8,{align:'right'});
-  }
-  doc.setTextColor(...PG_TEXTO);
-  return pag + fim - ini;
 }
 
 // Resumo da OP (1 página vertical) para enviar por e-mail
@@ -32548,7 +32203,7 @@ function PG_montar(doc, chave, pag){
   if(chave === 'setores'){ PG_SETORES.forEach(s => { pag = PG_folhaSetorComVerso(doc, s, s, 'maquina', pag); }); pag = PG_folhaLavacao(doc, pag); pag = PG_paginaVerso(doc, pag); }
   if(chave === 'bate') pag = PG_folhaSetor(doc, 'GIRO DIA', 'BATE PÃO', 'destino', pag);
   if(chave === 'emb') pag = PG_paginaTodos(doc, 'BREAD KING  ·  ORDEM DE PRODUÇÃO - EMBALAGEM', 'EMBALAGEM - DESTINO E INSTRUÇÕES', 'embalagem', pag);
-  if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaCozinha(doc, pag); }
+  if(chave === 'qc'){ pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'QUÍMICA', 'apontamento', pag); pag = PG_paginaTodos(doc, 'BREAD KING  ·  FOLHA DE APONTAMENTO DE PRODUÇÃO', 'COZINHA', 'apontamento', pag); }
   if(chave === 'resumo') pag = PG_paginaResumo(doc, pag);
   if(chave === 'verso') pag = PG_paginaVerso(doc, pag);
   if(chave === 'prio') pag = PG_paginaPrioridades(doc, pag);
@@ -32593,7 +32248,7 @@ async function PG_exportar(chave){
 /* ============================================================
    VENDA × PRODUÇÃO — cobertura, produção contra venda e previsão (venda diária do CIGAM)
    ============================================================ */
-const VQ = { ok:false, vendas:[], estoque:[], estData:null, prod:[], cat:{}, charts:{} };
+const VQ = { ok:false, ano:{}, vendas:[], estoque:[], estData:null, prod:[], cat:{}, charts:{} };
 const VQ_nc = c => String(c == null ? '' : c).trim().replace(/^0+(?=\d)/, '');
 const VQ_esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const VQ_n = (v, d) => (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d });
@@ -32792,15 +32447,43 @@ function VQ_previsao(J){
     return usa;
   };
   let nota;
-  if(per === 'semana'){
+  // Base "ano anterior": cada dia alvo usa a venda do mesmo dia da semana 364 dias antes (52 semanas)
+  const baseSel = document.getElementById('vqPrevBase').value;
+  let usouAno = false;
+  if(baseSel === 'ano'){
+    const dAlvo = [];
+    if(per === 'semana'){ const m = new Date(alvo + 'T12:00:00'); m.setDate(m.getDate() - (dow === 0 ? -1 : dow - 1)); for(let i = 0; i < 6; i++){ const d = new Date(m); d.setDate(d.getDate() + i); dAlvo.push(d); } }
+    else dAlvo.push(new Date(alvo + 'T12:00:00'));
+    const dBase = dAlvo.map(d => { const b = new Date(d); b.setDate(b.getDate() - 364); return VQ_iso(b); });
+    const k = dBase[0] + '|' + dBase[dBase.length - 1];
+    if(!(k in VQ.ano)){
+      VQ.ano[k] = null;
+      document.getElementById('vqPrevNota').textContent = 'carregando a base do ano anterior…';
+      VQ_all(() => getSupabaseClient().from('vendas_diarias').select('data,unidade,codigo_material,descricao,qtde_vendida').gte('data', dBase[0]).lte('data', dBase[dBase.length - 1]).order('data'))
+        .then(r => { VQ.ano[k] = r; VQ_render(); }).catch(() => { VQ.ano[k] = []; VQ_render(); });
+      return;
+    }
+    const rowsAno = VQ.ano[k];
+    if(rowsAno === null) return; // ainda carregando
+    const linAno = rowsAno.filter(v => dBase.indexOf(v.data) >= 0 && (!un || v.unidade === un));
+    if(linAno.length){
+      usouAno = true;
+      linAno.forEach(v => { const c = VQ_nc(v.codigo_material); const o = porC[c] = porC[c] || { q:0, desc:v.descricao }; o.q += Number(v.qtde_vendida) || 0; });
+      const diasCom = new Set(linAno.map(v => v.data)).size;
+      const f = iso => iso.slice(8) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+      nota = 'base: vendas de ' + f(dBase[0]) + (dBase.length > 1 ? ' a ' + f(dBase[dBase.length - 1]) : '') + ' (mesmos dias da semana, 52 semanas antes · ' + diasCom + ' dia(s) com venda) · sem ajuste de feriados nem de crescimento';
+    }
+  }
+  if(usouAno){ /* porC já preenchido pela base do ano anterior */ }
+  else if(per === 'semana'){
     const ini = new Date(alvo + 'T12:00:00'); ini.setDate(ini.getDate() - (dow === 0 ? -1 : dow - 1)); // segunda-feira da semana (domingo → segunda seguinte)
     const fim = new Date(ini); fim.setDate(fim.getDate() + 5);
     const fmt = d => String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0');
     let pobres = 0; for(let dw = 1; dw <= 6; dw++){ if(!somaDow(dw)) pobres++; }
-    nota = 'semana de ' + fmt(ini) + ' a ' + fmt(fim) + ' (seg–sáb) · soma da média de cada dia da semana nas últimas 8 semanas' + (pobres ? ' — ' + pobres + ' dia(s) da semana com poucas amostras usaram a média geral' : '');
+    nota = (baseSel === 'ano' ? 'sem dados do ano anterior para este período — usando as últimas 8 semanas · ' : '') + 'semana de ' + fmt(ini) + ' a ' + fmt(fim) + ' (seg–sáb) · soma da média de cada dia da semana nas últimas 8 semanas' + (pobres ? ' — ' + pobres + ' dia(s) da semana com poucas amostras usaram a média geral' : '');
   } else {
     const usa = somaDow(dow), qtd = dias.filter(d => dowDe(d) === dow).length;
-    nota = 'base: ' + (usa ? 'média das ' + nomes[dow] + 's (' + qtd + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
+    nota = (baseSel === 'ano' ? 'sem dados do ano anterior para este dia — ' : '') + 'base: ' + (usa ? 'média das ' + nomes[dow] + 's (' + qtd + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
   }
   document.getElementById('vqPrevNota').textContent = nota;
   const estMap = {}; VQ.estoque.forEach(e => { estMap[VQ_nc(e.codigo)] = e; });
@@ -32822,7 +32505,7 @@ function VQ_previsao(J){
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
-['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro','vqPrevPer'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
+['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro','vqPrevPer','vqPrevBase'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
 document.getElementById('vqBusca').addEventListener('input', VQ_render);
 document.getElementById('vqAtualizar').addEventListener('click', () => VQ_load(true));
 </script>
