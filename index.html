@@ -3612,7 +3612,7 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       </button>
       <button class="nav-item" data-page="venda-analise">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
-        Venda × Produção
+        Previsão de demanda
       </button>
       <button class="nav-item" data-page="usuarios-admin" id="navUsuariosAdmin" style="display:none;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -6502,27 +6502,27 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
       <div class="brand">
         <div class="text-block">
           <div class="eyebrow">Bread King · PCP</div>
-          <h1>Venda × Produção</h1>
-          <div class="subtitle">Cobertura de estoque, produção contra venda e previsão de demanda (venda diária do CIGAM)</div>
+          <h1>Previsão de demanda</h1>
+          <div class="subtitle">Previsão de produção com base nas vendas do mesmo período do ano anterior (venda diária do CIGAM)</div>
         </div>
       </div>
     </div>
     <div class="container">
       <div class="vq-bar">
         <div class="vq-f"><label>Unidade de venda</label><select id="vqUn"><option value="">001 + 002</option><option value="002">002 · Porto Belo</option><option value="001">001 · Chapecó</option></select></div>
-        <div class="vq-f"><label>Janela</label><select id="vqJan"><option value="7">Últimos 7 dias</option><option value="14" selected>Últimos 14 dias</option><option value="30">Últimos 30 dias</option></select></div>
+        <div class="vq-f" style="display:none"><label>Janela</label><select id="vqJan"><option value="7">Últimos 7 dias</option><option value="14" selected>Últimos 14 dias</option><option value="30">Últimos 30 dias</option></select></div>
         <div class="vq-f"><label>Setor</label><select id="vqSetor"><option value="">Todos</option></select></div>
         <div class="vq-f vq-grow"><label>Buscar produto</label><input id="vqBusca" placeholder="código ou nome"></div>
         <button type="button" class="vq-btn" id="vqAtualizar">Atualizar dados</button>
       </div>
-      <div class="vq-info" id="vqInfo">Carregando…</div>
-      <div class="vq-tabs">
-        <button type="button" class="vq-tab active" data-vq="cob">Cobertura de estoque</button>
+      <div class="vq-info" id="vqInfo" style="display:none">Carregando…</div>
+      <div class="vq-tabs" style="display:none">
+        <button type="button" class="vq-tab" data-vq="cob">Cobertura de estoque</button>
         <button type="button" class="vq-tab" data-vq="pv">Produção × Venda</button>
-        <button type="button" class="vq-tab" data-vq="prev">Previsão de demanda</button>
+        <button type="button" class="vq-tab active" data-vq="prev">Previsão de demanda</button>
       </div>
 
-      <div id="vqCob">
+      <div id="vqCob" style="display:none">
         <div class="kpi-grid" id="vqCobK"></div>
         <div class="panel"><h2 class="panel-title">Menor cobertura (dias de estoque)</h2><div style="position:relative;height:340px"><canvas id="vqCobChart"></canvas></div></div>
         <div class="panel"><h2 class="panel-title">Produtos <span class="vq-sub">cobertura = saldo (estoque − reserva) ÷ venda média por dia de venda</span></h2>
@@ -6537,11 +6537,11 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
           <div class="vq-tw"><table class="vq-t" id="vqPvT"></table></div></div>
       </div>
 
-      <div id="vqPrev" style="display:none">
+      <div id="vqPrev">
         <div class="vq-bar" style="margin-top:0">
           <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="semana">Semana (seg–sáb)</option><option value="dia">Dia</option></select></div>
           <div class="vq-f"><label>Dia / semana do dia</label><input type="date" id="vqDiaAlvo"></div>
-          <div class="vq-f"><label>Base da previsão</label><select id="vqPrevBase"><option value="ano">Mesmo período do ano anterior</option><option value="recente">Últimas 8 semanas</option></select></div>
+          <div class="vq-f" style="display:none"><label>Base da previsão</label><select id="vqPrevBase"><option value="ano">Mesmo período do ano anterior</option></select></div>
           <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
         </div>
         <div class="kpi-grid" id="vqPrevK"></div>
@@ -6966,7 +6966,7 @@ const BK_MODULOS = [
   { id:'rastreamento',            rotulo:'Rastreamento',              tabelas:['rastreamento_carrinhos'] },
   { id:'mapa-rendimentos',        rotulo:'Mapa de Rendimentos',       tabelas:['mapa_rendimentos','produtos_producao','receitas','produto_lead_time'] },
   { id:'absenteismo',             rotulo:'Plantões e Absenteísmo',    tabelas:['ausencias','plantoes_pedidos','plantoes_itens'] },
-  { id:'venda-analise',           rotulo:'Venda × Produção',          tabelas:[] }
+  { id:'venda-analise',           rotulo:'Previsão de demanda',          tabelas:[] }
 ];
 function BK_perfil(){ return BK_PERFIS[BK_AUTH.nivel] || null; }
 // Telas já adaptadas ao celular ativam o viewport responsivo; as demais seguem com o layout de computador (zoom-out)
