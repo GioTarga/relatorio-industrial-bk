@@ -6539,8 +6539,8 @@ body .bk-st-35{width:100%;border:1px solid #e8d3a3;border-radius:7px;padding:8px
 
       <div id="vqPrev">
         <div class="vq-bar" style="margin-top:0">
-          <div class="vq-f"><label>Período</label><select id="vqPrevPer"><option value="semana">Semana (seg–sáb)</option><option value="dia">Dia</option></select></div>
-          <div class="vq-f"><label>Dia / semana do dia</label><input type="date" id="vqDiaAlvo"></div>
+          <div class="vq-f"><label>Período — de</label><input type="date" id="vqDiaAlvo"></div>
+          <div class="vq-f"><label>Período — até</label><input type="date" id="vqDiaFim"></div>
           <div class="vq-f" style="display:none"><label>Base da previsão</label><select id="vqPrevBase"><option value="ano">Mesmo período do ano anterior</option></select></div>
           <div class="vq-f"><label>Mostrar</label><select id="vqPrevFiltro"><option value="falta">Só com falta de estoque</option><option value="todos">Todos com venda prevista</option></select></div>
         </div>
@@ -32292,6 +32292,7 @@ async function VQ_load(force){
     sel.value = atual;
     const dia = document.getElementById('vqDiaAlvo');
     if(!dia.value){ const d = new Date(); d.setDate(d.getDate() + 1); if(d.getDay() === 0) d.setDate(d.getDate() + 1); dia.value = VQ_iso(d); }
+    const diaFim = document.getElementById('vqDiaFim'); if(!diaFim.value){ const d = new Date(dia.value + 'T12:00:00'); d.setDate(d.getDate() + 6); diaFim.value = VQ_iso(d); }
     VQ.ok = true;
     VQ_render();
   }catch(e){ info.textContent = 'Erro ao carregar: ' + (e.message || e); }
@@ -32430,8 +32431,12 @@ function VQ_pv(J){
 }
 /* 3. Previsão de demanda */
 function VQ_previsao(J){
-  const alvo = document.getElementById('vqDiaAlvo').value, modo = document.getElementById('vqPrevFiltro').value, per = document.getElementById('vqPrevPer').value;
+  const alvo = document.getElementById('vqDiaAlvo').value, modo = document.getElementById('vqPrevFiltro').value, per = 'periodo';
+  let fimIso = document.getElementById('vqDiaFim').value;
   if(!alvo){ document.getElementById('vqPrevT').innerHTML = ''; return; }
+  if(!fimIso || fimIso < alvo){ fimIso = alvo; document.getElementById('vqDiaFim').value = alvo; }
+  const dAlvo = []; { const a = new Date(alvo + 'T12:00:00'), b = new Date(fimIso + 'T12:00:00'); for(let d = a; d <= b && dAlvo.length < 93; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12)) dAlvo.push(new Date(d)); }
+  const fmtBR = d => String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
   const dow = new Date(alvo + 'T12:00:00').getDay(), nomes = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
   // total por dia e por produto, dentro das últimas 8 semanas
   const lim = new Date(); lim.setDate(lim.getDate() - 56); const li = VQ_iso(lim);
@@ -32451,9 +32456,6 @@ function VQ_previsao(J){
   const baseSel = document.getElementById('vqPrevBase').value;
   let usouAno = false;
   if(baseSel === 'ano'){
-    const dAlvo = [];
-    if(per === 'semana'){ const m = new Date(alvo + 'T12:00:00'); m.setDate(m.getDate() - (dow === 0 ? -1 : dow - 1)); for(let i = 0; i < 6; i++){ const d = new Date(m); d.setDate(d.getDate() + i); dAlvo.push(d); } }
-    else dAlvo.push(new Date(alvo + 'T12:00:00'));
     const dBase = dAlvo.map(d => { const b = new Date(d); b.setDate(b.getDate() - 364); return VQ_iso(b); });
     const k = dBase[0] + '|' + dBase[dBase.length - 1];
     if(!(k in VQ.ano)){
@@ -32475,15 +32477,9 @@ function VQ_previsao(J){
     }
   }
   if(usouAno){ /* porC já preenchido pela base do ano anterior */ }
-  else if(per === 'semana'){
-    const ini = new Date(alvo + 'T12:00:00'); ini.setDate(ini.getDate() - (dow === 0 ? -1 : dow - 1)); // segunda-feira da semana (domingo → segunda seguinte)
-    const fim = new Date(ini); fim.setDate(fim.getDate() + 5);
-    const fmt = d => String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0');
-    let pobres = 0; for(let dw = 1; dw <= 6; dw++){ if(!somaDow(dw)) pobres++; }
-    nota = (baseSel === 'ano' ? 'sem dados do ano anterior para este período — usando as últimas 8 semanas · ' : '') + 'semana de ' + fmt(ini) + ' a ' + fmt(fim) + ' (seg–sáb) · soma da média de cada dia da semana nas últimas 8 semanas' + (pobres ? ' — ' + pobres + ' dia(s) da semana com poucas amostras usaram a média geral' : '');
-  } else {
-    const usa = somaDow(dow), qtd = dias.filter(d => dowDe(d) === dow).length;
-    nota = (baseSel === 'ano' ? 'sem dados do ano anterior para este dia — ' : '') + 'base: ' + (usa ? 'média das ' + nomes[dow] + 's (' + qtd + ' dias)' : 'média geral de ' + dias.length + ' dia(s) com venda — ainda há poucas ' + nomes[dow] + 's para um padrão por dia da semana');
+  else {
+    let pobres = 0; dAlvo.forEach(d => { if(d.getDay() !== 0 && !somaDow(d.getDay())) pobres++; });
+    nota = 'sem dados do ano anterior para este período — usando as últimas 8 semanas · ' + fmtBR(dAlvo[0]) + ' a ' + fmtBR(dAlvo[dAlvo.length - 1]) + ' · soma da média de cada dia da semana' + (pobres ? ' — ' + pobres + ' dia(s) com poucas amostras usaram a média geral' : '');
   }
   document.getElementById('vqPrevNota').textContent = nota;
   const estMap = {}; VQ.estoque.forEach(e => { estMap[VQ_nc(e.codigo)] = e; });
@@ -32498,14 +32494,14 @@ function VQ_previsao(J){
   const comFalta = linhas.filter(l => l.falta > 0);
   VQ_kpis('vqPrevK', [['Produtos com venda prevista', linhas.length], ['Com falta de estoque', comFalta.length, comFalta.length ? 'warn' : ''], ['Sem estoque cadastrado', linhas.filter(l => l.saldo == null).length]]);
   const tab = (modo === 'falta' ? comFalta : linhas).slice().sort((a, b) => (b.falta || 0) - (a.falta || 0) || b.prev - a.prev);
-  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Saldo em estoque</th><th>Previsão de produção' + (per === 'semana' ? ' (semana)' : '') + '</th><th>Em unidade de programação</th></tr></thead><tbody>' +
+  document.getElementById('vqPrevT').innerHTML = '<thead><tr><th>Cód.</th><th class="l">Produto</th><th class="l">Setor</th><th>Venda prevista (período)' + '</th><th>Saldo em estoque</th><th>Previsão de produção' + ' (período)' + '</th><th>Em unidade de programação</th></tr></thead><tbody>' +
     tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td><td><b>' + (l.falta === 0 ? '0' : l.conv ? VQ_n(l.conv.v, l.conv.d) + ' ' + l.conv.u : '–') + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
-  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Previsão de produção' + (per === 'semana' ? ' da semana' : '') + ' (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
+  VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + ' do período' + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Previsão de produção' + ' do período' + ' (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
     options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
-['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqPrevFiltro','vqPrevPer','vqPrevBase'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
+['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqDiaFim','vqPrevFiltro','vqPrevBase'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
 document.getElementById('vqBusca').addEventListener('input', VQ_render);
 document.getElementById('vqAtualizar').addEventListener('click', () => VQ_load(true));
 </script>
