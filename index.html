@@ -32498,7 +32498,9 @@ function VQ_previsao(J){
     tab.map(l => '<tr><td>' + VQ_esc(l.c) + '</td><td class="l">' + VQ_esc(l.desc) + '</td><td class="l">' + VQ_esc(l.setor) + '</td><td>' + VQ_n(l.prev, 0) + ' ' + VQ_esc(l.un || '') + '</td><td>' + (l.saldo == null ? '–' : VQ_n(l.saldo, 0) + ' ' + VQ_esc(l.un || '')) + '</td><td><b>' + (l.falta == null ? '–' : VQ_n(l.falta, 0) + ' ' + VQ_esc(l.un || '')) + '</b></td><td><b>' + (l.falta === 0 ? '0' : l.conv ? VQ_n(l.conv.v, l.conv.d) + ' ' + l.conv.u : '–') + '</b></td></tr>').join('') + '</tbody>';
   const top = comFalta.slice().sort((a, b) => b.falta - a.falta).slice(0, 12);
   VQ_chart('vqPrevChart', { type:'bar', data:{ labels:top.map(l => l.c + ' · ' + String(l.desc).slice(0, 30)), datasets:[{ label:'Venda prevista' + ' do período' + ' (un. do item)', data:top.map(l => Math.round(l.prev)), backgroundColor:'#F2B705' }, { label:'Previsão de produção' + ' do período' + ' (un. do item)', data:top.map(l => Math.round(l.falta)), backgroundColor:'#A10101' }] },
-    options:{ indexAxis:'y', scales:{ y:{ ticks:{ font:{ size:10 } } } } } });
+    options:{ indexAxis:'y', layout:{ padding:{ right:110 } }, scales:{ y:{ ticks:{ font:{ size:10 } } } },
+      plugins:{ datalabels:{ display:true, anchor:'end', align:'end', clamp:true, color:'#333', font:{ size:10, weight:'bold' }, formatter:(v, ctx) => Number(v).toLocaleString('pt-BR') + ' ' + ((top[ctx.dataIndex] && top[ctx.dataIndex].un) || '') } } },
+    plugins: window.ChartDataLabels ? [window.ChartDataLabels] : [] });
 }
 document.querySelectorAll('.vq-tab').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.vq-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); VQ_render(); }));
 ['vqUn','vqJan','vqSetor','vqCobSt','vqDiaAlvo','vqDiaFim','vqPrevFiltro','vqPrevBase'].forEach(id => document.getElementById(id).addEventListener('change', VQ_render));
