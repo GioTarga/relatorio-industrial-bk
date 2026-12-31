@@ -31817,6 +31817,46 @@ function PG_folhaSetorRender(doc, setor, nomeTela, modo, pag){
 
 // Página vertical única com todos os itens agrupados por setor. colunas: 'embalagem' | 'apontamento'
 let PG_plRows = [];   // linhas do PLANTÃO da data (só preenchido na exportação do expediente, para as folhas de Química e Cozinha)
+// ── Açúcar com canela dos churros (folha da QUÍMICA) ──
+// Proporção por kg de churros (definida pelo Gio): FRITO = 3 pacotes de 50 g; CRU = 1 pacote de 500 g.
+// Lê os churros da própria ordem (produto "frito" → kg frito; produto "p/ fritar" → kg cru) e as observações do tipo "RETIRAR 150 KG CRU" / "35 CAIXAS CRUA".
+const PG_CHURROS_FRITO = { pacotes: 3, g: 50 };
+const PG_CHURROS_CRU = { pacotes: 1, g: 500 };
+function PG_kgLinhaChurros(r, qtd){
+  const u = PG_semAcento(String(r.unidade || '')).toLowerCase();
+  if(/^kg/.test(u)) return qtd;
+  const m = String(r.produto || '').match(/C\/\s*(\d+(?:[.,]\d+)?)\s*KG/i);
+  if(/^caix/.test(u) && m) return qtd * parseFloat(m[1].replace(',', '.'));
+  return null;   // unidade que não dá para converter em kg (ex.: Massa)
+}
+function PG_churrosAcucar(){
+  const linhas = [];
+  PG_SETORES.forEach(s => PG_porSetor(s).forEach(r => linhas.push(r)));
+  PG_plRows.filter(r => Number(r.quantidade) > 0).forEach(r => linhas.push(r));
+  let frito = 0, cru = 0; const avisos = [];
+  linhas.forEach(r => {
+    const n = PG_semAcento(String(r.produto || '')).toLowerCase();
+    if(!/churro/.test(n) || /^massa p/.test(n) || /docinho/.test(n)) return;
+    const q = Number(r.quantidade) || 0;
+    if(q > 0){
+      const kg = PG_kgLinhaChurros(r, q);
+      if(kg == null) avisos.push(r.produto);
+      else if(/fritar|\bcru/.test(n)) cru += kg;
+      else frito += kg;
+    }
+    // observação: "RETIRAR 150 KG CRU", "100 KG CRU", "350KG CRU", "TIRAR 35 CAIXAS CRUA"
+    const obs = PG_semAcento(String(r.observacao || '')).toLowerCase();
+    const re = /(\d+(?:[.,]\d+)?)\s*(kgs?|quilos?|cx|caixas?)?\s*(?:de\s+)?crus?a?s?\b/g; let m;
+    while((m = re.exec(obs))){
+      const v = parseFloat(m[1].replace(',', '.')); if(!(v > 0)) continue;
+      if(/^(cx|caix)/.test(m[2] || '')){ const mm = String(r.produto || '').match(/C\/\s*(\d+(?:[.,]\d+)?)\s*KG/i); cru += v * (mm ? parseFloat(mm[1].replace(',', '.')) : 5); }
+      else cru += v;
+    }
+  });
+  const pacF = Math.round(frito * PG_CHURROS_FRITO.pacotes), pacC = Math.round(cru * PG_CHURROS_CRU.pacotes);
+  const kgF = pacF * PG_CHURROS_FRITO.g / 1000, kgC = pacC * PG_CHURROS_CRU.g / 1000;
+  return { frito, cru, pacF, pacC, kgF, kgC, total: kgF + kgC, avisos };
+}
 function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
   nv = nv || 0;
   const pgIni = doc.internal.getNumberOfPages();
@@ -31843,6 +31883,17 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
       body.push([{ content: 'PLANTÃO · ' + s, colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
       l.forEach(r => { nLinhas++; body.push([r.codigo || '', r.produto, PG_qtdTxt(r), '', '', ':', ':']); });
     });
+  }
+  if(tipo === 'apontamento' && nome === 'QUÍMICA'){   // açúcar com canela para os churros (frito e cru)
+    const ac = PG_churrosAcucar();
+    if(ac.frito > 0 || ac.cru > 0 || ac.avisos.length){
+      body.push([{ content: 'AÇÚCAR COM CANELA · CHURROS', colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
+      const kgTxt = v => PG_fmt(Math.round(v * 100) / 100) + ' kg';
+      if(ac.frito > 0){ nLinhas++; body.push(['', 'Churros frito: ' + PG_fmt(ac.frito) + ' kg  ×  3 pacotes de 50 g por kg', PG_fmt(ac.pacF) + ' pac. · ' + kgTxt(ac.kgF), '', '', ':', ':']); }
+      if(ac.cru > 0){ nLinhas++; body.push(['', 'Churros cru: ' + PG_fmt(ac.cru) + ' kg  ×  1 pacote de 500 g por kg', PG_fmt(ac.pacC) + ' pac. · ' + kgTxt(ac.kgC), '', '', ':', ':']); }
+      if(ac.frito > 0 || ac.cru > 0){ nLinhas++; body.push(['', 'TOTAL DE AÇÚCAR COM CANELA A PREPARAR', kgTxt(ac.total), '', '', ':', ':']); }
+      ac.avisos.forEach(p => body.push(['', 'Conferir unidade (precisa estar em Kg): ' + p, '', '', '', '', '']));
+    }
   }
   const disp = 297 - 38 - 16; const cell = Math.max(3.6, Math.min(7.5, disp / (body.length + 3)));
   let fs = cell < 4.6 ? 5.8 : (cell < 5.4 ? 6.4 : (cell < 6.4 ? 7 : 7.6));
