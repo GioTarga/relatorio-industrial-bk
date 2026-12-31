@@ -31888,10 +31888,8 @@ function PG_paginaTodos(doc, titulo, nome, tipo, pag, nv){
     const ac = PG_churrosAcucar();
     if(ac.frito > 0 || ac.cru > 0 || ac.avisos.length){
       body.push([{ content: 'AÇÚCAR COM CANELA · CHURROS', colSpan: 7, styles: { fillColor: [161,1,1], textColor: [255,255,255], fontStyle: 'bold', fontSize: 8, cellPadding: 1.2 } }]);
-      const kgTxt = v => PG_fmt(Math.round(v * 100) / 100) + ' kg';
-      if(ac.frito > 0){ nLinhas++; body.push(['', 'Churros frito: ' + PG_fmt(ac.frito) + ' kg  ×  3 pacotes de 50 g por kg', PG_fmt(ac.pacF) + ' pac. · ' + kgTxt(ac.kgF), '', '', ':', ':']); }
-      if(ac.cru > 0){ nLinhas++; body.push(['', 'Churros cru: ' + PG_fmt(ac.cru) + ' kg  ×  1 pacote de 500 g por kg', PG_fmt(ac.pacC) + ' pac. · ' + kgTxt(ac.kgC), '', '', ':', ':']); }
-      if(ac.frito > 0 || ac.cru > 0){ nLinhas++; body.push(['', 'TOTAL DE AÇÚCAR COM CANELA A PREPARAR', kgTxt(ac.total), '', '', ':', ':']); }
+      if(ac.frito > 0){ nLinhas++; body.push(['', 'Pacote 50 g', PG_fmt(ac.pacF), '', '', ':', ':']); }
+      if(ac.cru > 0){ nLinhas++; body.push(['', 'Pacote 500 g', PG_fmt(ac.pacC), '', '', ':', ':']); }
       ac.avisos.forEach(p => body.push(['', 'Conferir unidade (precisa estar em Kg): ' + p, '', '', '', '', '']));
     }
   }
